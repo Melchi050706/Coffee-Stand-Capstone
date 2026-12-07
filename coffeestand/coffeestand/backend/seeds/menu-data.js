@@ -1,0 +1,9 @@
+// Sumber data menu (harga x1000 = Rupiah, null = belum tercantum). Atribut rasa/kafein/suhu = DRAFT.
+export const C=[['Espresso Based','espresso-based','coffee'],['Manual Brew','manual-brew','coffee'],['Milk Based','milk-based','coffee'],['Milkshake','milkshake','non-coffee'],['Tea Based','tea-based','non-coffee'],['Italian Soda','italian-soda','non-coffee'],['Our Signature','our-signature','coffee'],['Topping','topping','topping']];
+export const M=[[0,'Cappuccino',25,'balanced',3,'hot'],[0,'Flat White',25,'balanced',3,'hot'],[0,'Caffe Latte',20,'balanced',2,'both'],[0,'Mochaccino',25,'sweet',2,'both'],[0,'Americano',null,'bitter',3,'both'],[0,'Espresso',null,'bitter',3,'hot'],[0,'Vanilla Latte',25,'sweet',2,'both'],[0,'Caramel Latte',25,'sweet',2,'both'],[0,'Bon-Bon',15,'sweet',2,'iced'],[0,'Affogato',15,'sweet',2,'iced'],
+[1,'Filter Coffee',null,'sour',3,'hot'],[1,'Vietnam Drip',15,'sweet',3,'both'],[1,'Indonesian Tubruk',null,'bitter',3,'hot'],
+[2,'Kopi Stand',15,'balanced',2,'iced'],[2,'Kopi Susu',15,'balanced',2,'iced'],[2,'Kopi Susu Gula Aren',18,'sweet',2,'iced'],[2,'Kopi Susu Pandan',20,'sweet',2,'iced'],[2,'Kopi Susu Strawberry',25,'sweet',2,'iced'],[2,'Caramel Macchiato',25,'sweet',2,'both'],
+[3,'Butterscotch',20,'sweet',1,'iced'],[3,'Chocolate',20,'sweet',1,'iced'],[3,'Caramel',20,'sweet',1,'iced'],[3,'Strawberry',20,'sweet',1,'iced'],[3,'Vanilla',20,'sweet',1,'iced'],
+[4,'Ice Tea',5,'balanced',1,'iced'],[4,'Lemon Tea',15,'sour',1,'iced'],[4,'Lychee Tea',15,'sweet',1,'iced'],[4,'Peach Tea',18,'sweet',1,'iced'],[4,'Strawberry Tea',18,'sweet',1,'iced'],
+[5,'Blue Lagoon',20,'sour',1,'iced'],[5,'Blue Ocean',20,'sweet',1,'iced'],[5,'Sunrise',18,'sour',1,'iced'],[5,'Orange Squash',15,'sour',1,'iced'],[5,'Honey Lemonade',15,'sour',1,'iced'],
+[6,'Baileys Coffee',25,'balanced',3,'both'],[6,'Black Sun',25,'bitter',3,'both']];

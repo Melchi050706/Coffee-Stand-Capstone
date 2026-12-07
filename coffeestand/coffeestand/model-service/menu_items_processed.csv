@@ -1,0 +1,88 @@
+item_id,title,category,price,Coffee,Non_Coffee,Tea_Based,Milk_Creamy,Sweet,Fruity_Fresh,Bitter_Strong,Snack,Heavy_Meal,Savory_Spicy,Addon,primary_feature,all_features
+0,Espresso,Daily Dose of Happiness,10000,1,0,0,0,0,0,1,0,0,0,0,Bitter_Strong,Coffee-Bitter_Strong
+1,Americano,Daily Dose of Happiness,15000,1,0,0,0,0,0,1,0,0,0,0,Coffee,Coffee-Bitter_Strong
+2,Long Black,Daily Dose of Happiness,15000,1,0,0,0,0,0,1,0,0,0,0,Coffee,Coffee-Bitter_Strong
+3,Cafe Latte,Daily Dose of Happiness,18000,1,0,0,1,0,0,0,0,0,0,0,Coffee,Coffee-Milk_Creamy
+4,Cappucino,Daily Dose of Happiness,18000,1,0,0,1,0,0,0,0,0,0,0,Milk_Creamy,Coffee-Milk_Creamy
+5,Caramel Macchiato,Daily Dose of Happiness,20000,1,0,0,1,1,0,0,0,0,0,0,Milk_Creamy,Coffee-Milk_Creamy-Sweet
+6,Coffee Mocha,Daily Dose of Happiness,20000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+7,Affogato,Daily Dose of Happiness,22000,1,0,0,1,1,0,1,0,0,0,0,Bitter_Strong,Coffee-Milk_Creamy-Sweet-Bitter_Strong
+8,Vietnam Drip,Daily Dose of Happiness,15000,1,0,0,1,1,0,1,0,0,0,0,Coffee,Coffee-Milk_Creamy-Sweet-Bitter_Strong
+9,V60,Daily Dose of Happiness,20000,1,0,0,0,0,1,1,0,0,0,0,Bitter_Strong,Coffee-Fruity_Fresh-Bitter_Strong
+10,Japanese,Daily Dose of Happiness,20000,1,0,0,0,0,1,1,0,0,0,0,Fruity_Fresh,Coffee-Fruity_Fresh-Bitter_Strong
+11,Kopi Susu Gula Aren,Signature Coffee,18000,1,0,0,1,1,0,0,0,0,0,0,Milk_Creamy,Coffee-Milk_Creamy-Sweet
+12,Kopi Susu Caramel,Signature Coffee,20000,1,0,0,1,1,0,0,0,0,0,0,Milk_Creamy,Coffee-Milk_Creamy-Sweet
+13,Kopi Susu Hazelnut,Signature Coffee,20000,1,0,0,1,1,0,0,0,0,0,0,Milk_Creamy,Coffee-Milk_Creamy-Sweet
+14,Kopi Susu Vanilla,Signature Coffee,20000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+15,Kopi Susu Pandan,Signature Coffee,20000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+16,Kopi Susu Pisang,Signature Coffee,22000,1,0,0,1,1,1,0,0,0,0,0,Fruity_Fresh,Coffee-Milk_Creamy-Sweet-Fruity_Fresh
+17,Kopi Susu Klepon,Signature Coffee,22000,1,0,0,1,1,0,0,0,0,0,0,Coffee,Coffee-Milk_Creamy-Sweet
+18,Kopi Susu Butterscotch,Signature Coffee,22000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+19,Kopi Susu Regal,Signature Coffee,23000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+20,Kopi Susu Coklat,Signature Coffee,20000,1,0,0,1,1,0,0,0,0,0,0,Sweet,Coffee-Milk_Creamy-Sweet
+21,Extra Shot,Extra,5000,1,0,0,0,0,0,1,0,0,0,1,Coffee,Coffee-Bitter_Strong-Addon
+22,Extra Syrup,Extra,5000,0,1,0,0,1,0,0,0,0,0,1,Addon,Non_Coffee-Sweet-Addon
+23,Extra Ice Cream,Extra,5000,0,1,0,1,1,0,0,0,0,0,1,Addon,Non_Coffee-Milk_Creamy-Sweet-Addon
+24,Extra Regal,Extra,5000,0,1,0,0,1,0,0,1,0,0,1,Snack,Non_Coffee-Sweet-Snack-Addon
+25,Chocolate,Non-Coffee,18000,0,1,0,1,1,0,0,0,0,0,0,Sweet,Non_Coffee-Milk_Creamy-Sweet
+26,Red Velvet,Non-Coffee,18000,0,1,0,1,1,0,0,0,0,0,0,Milk_Creamy,Non_Coffee-Milk_Creamy-Sweet
+27,Matcha,Non-Coffee,20000,0,1,1,1,1,0,0,0,0,0,0,Sweet,Non_Coffee-Tea_Based-Milk_Creamy-Sweet
+28,Taro,Non-Coffee,18000,0,1,0,1,1,0,0,0,0,0,0,Sweet,Non_Coffee-Milk_Creamy-Sweet
+29,Charcoal,Non-Coffee,20000,0,1,0,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Milk_Creamy-Sweet
+30,Cookies & Cream,Non-Coffee,22000,0,1,0,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Milk_Creamy-Sweet
+31,Klepon,Non-Coffee,20000,0,1,0,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Milk_Creamy-Sweet
+32,Choco Banana,Non-Coffee,20000,0,1,0,1,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Milk_Creamy-Sweet-Fruity_Fresh
+33,Choco Hazelnut,Non-Coffee,20000,0,1,0,1,1,0,0,0,0,0,0,Milk_Creamy,Non_Coffee-Milk_Creamy-Sweet
+34,Choco Caramel,Non-Coffee,20000,0,1,0,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Milk_Creamy-Sweet
+35,Matcha Berry,Non-Coffee,23000,0,1,1,1,1,1,0,0,0,0,0,Sweet,Non_Coffee-Tea_Based-Milk_Creamy-Sweet-Fruity_Fresh
+36,Strawberry Milk,Non-Coffee,20000,0,1,0,1,1,1,0,0,0,0,0,Milk_Creamy,Non_Coffee-Milk_Creamy-Sweet-Fruity_Fresh
+37,Berry Blossom,Signature Non-Coffee,23000,0,1,0,0,1,1,0,0,0,0,0,Sweet,Non_Coffee-Sweet-Fruity_Fresh
+38,Mango Sunset,Signature Non-Coffee,23000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+39,Lychee Breeze,Signature Non-Coffee,23000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+40,Blue Ocean,Signature Non-Coffee,23000,0,1,0,0,1,1,0,0,0,0,0,Sweet,Non_Coffee-Sweet-Fruity_Fresh
+41,Yuzu Sparkling,Signature Non-Coffee,23000,0,1,0,0,0,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Fruity_Fresh
+42,Peach Sparkling,Signature Non-Coffee,23000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+43,Virgin Mojito,Mocktail,20000,0,1,0,0,0,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Fruity_Fresh
+44,Strawberry Mojito,Mocktail,22000,0,1,0,0,1,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Sweet-Fruity_Fresh
+45,Lychee Mojito,Mocktail,22000,0,1,0,0,1,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Sweet-Fruity_Fresh
+46,Lemon Squash,Mocktail,18000,0,1,0,0,0,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Fruity_Fresh
+47,Orange Squash,Mocktail,18000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+48,Melon Squash,Mocktail,18000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+49,Sunrise,Mocktail,20000,0,1,0,0,1,1,0,0,0,0,0,Sweet,Non_Coffee-Sweet-Fruity_Fresh
+50,Blue Sky,Mocktail,20000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+51,Tropical Punch,Mocktail,22000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+52,Rainbow,Mocktail,23000,0,1,0,0,1,1,0,0,0,0,0,Non_Coffee,Non_Coffee-Sweet-Fruity_Fresh
+53,Original Tea,Tea Series,10000,0,1,1,0,0,0,0,0,0,0,0,Tea_Based,Non_Coffee-Tea_Based
+54,Lemon Tea,Tea Series,15000,0,1,1,0,1,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Tea_Based-Sweet-Fruity_Fresh
+55,Lychee Tea,Tea Series,18000,0,1,1,0,1,1,0,0,0,0,0,Tea_Based,Non_Coffee-Tea_Based-Sweet-Fruity_Fresh
+56,Peach Tea,Tea Series,18000,0,1,1,0,1,1,0,0,0,0,0,Sweet,Non_Coffee-Tea_Based-Sweet-Fruity_Fresh
+57,Strawberry Tea,Tea Series,18000,0,1,1,0,1,1,0,0,0,0,0,Sweet,Non_Coffee-Tea_Based-Sweet-Fruity_Fresh
+58,Mango Tea,Tea Series,18000,0,1,1,0,1,1,0,0,0,0,0,Fruity_Fresh,Non_Coffee-Tea_Based-Sweet-Fruity_Fresh
+59,Thai Tea,Tea Series,18000,0,1,1,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Tea_Based-Milk_Creamy-Sweet
+60,Green Tea,Tea Series,18000,0,1,1,1,1,0,0,0,0,0,0,Non_Coffee,Non_Coffee-Tea_Based-Milk_Creamy-Sweet
+61,Milk Tea,Tea Series,18000,0,1,1,1,1,0,0,0,0,0,0,Tea_Based,Non_Coffee-Tea_Based-Milk_Creamy-Sweet
+62,Teh Tarik,Tea Series,18000,0,1,1,1,1,0,0,0,0,0,0,Milk_Creamy,Non_Coffee-Tea_Based-Milk_Creamy-Sweet
+63,Kentang Goreng,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+64,Sosis Bakar,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Savory_Spicy,Snack-Savory_Spicy
+65,Nugget,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+66,Cireng Rujak,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+67,Tahu Crispy,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+68,Otak-Otak,Snack,15000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+69,Pisang Bakar,Snack,15000,0,0,0,1,1,1,0,1,0,0,0,Snack,Milk_Creamy-Sweet-Fruity_Fresh-Snack
+70,Roti Bakar,Snack,15000,0,0,0,1,1,0,0,1,0,0,0,Sweet,Milk_Creamy-Sweet-Snack
+71,Dimsum,Snack,18000,0,0,0,0,0,0,0,1,0,1,0,Snack,Snack-Savory_Spicy
+72,Mix Platter,Snack,25000,0,0,0,0,0,0,0,1,0,1,0,Savory_Spicy,Snack-Savory_Spicy
+73,Indomie Goreng,Food,12000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+74,Indomie Rebus,Food,12000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+75,Indomie Goreng Telur,Food,15000,0,0,0,0,0,0,0,0,1,1,0,Heavy_Meal,Heavy_Meal-Savory_Spicy
+76,Indomie Rebus Telur,Food,15000,0,0,0,0,0,0,0,0,1,1,0,Heavy_Meal,Heavy_Meal-Savory_Spicy
+77,Nasi Goreng Biasa,Food,18000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+78,Nasi Goreng Spesial,Food,22000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+79,Nasi Ayam Geprek,Food,20000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+80,Nasi Ayam Katsu,Food,22000,0,0,0,0,0,0,0,0,1,1,0,Savory_Spicy,Heavy_Meal-Savory_Spicy
+81,Nasi Kulit Crispy,Food,20000,0,0,0,0,0,0,0,0,1,1,0,Heavy_Meal,Heavy_Meal-Savory_Spicy
+82,Rice Bowl Chicken Teriyaki,Food,23000,0,0,0,0,1,0,0,0,1,1,0,Savory_Spicy,Sweet-Heavy_Meal-Savory_Spicy
+83,Rice Bowl Chicken Blackpepper,Food,23000,0,0,0,0,0,0,0,0,1,1,0,Heavy_Meal,Heavy_Meal-Savory_Spicy
+84,Rice Bowl Beef Teriyaki,Food,25000,0,0,0,0,1,0,0,0,1,1,0,Savory_Spicy,Sweet-Heavy_Meal-Savory_Spicy
+85,Spaghetti Bolognese,Food,22000,0,0,0,0,0,0,0,0,1,1,0,Heavy_Meal,Heavy_Meal-Savory_Spicy
+86,Spaghetti Carbonara,Food,22000,0,0,0,1,0,0,0,0,1,1,0,Milk_Creamy,Milk_Creamy-Heavy_Meal-Savory_Spicy
