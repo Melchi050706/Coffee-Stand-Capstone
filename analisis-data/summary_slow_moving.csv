@@ -1,0 +1,11 @@
+item_id,title,grup_produk,price,jumlah_transaksi,unit_terjual,total_omzet,rata_rata_rating,kontribusi_trx_%,kontribusi_unit_%
+77,Nasi Goreng Biasa,Heavy Meal,18000,26,26,468000,3.69,1.08,0.76
+21,Extra Shot,Topping/Addon,5000,31,31,155000,3.97,1.29,0.91
+16,Kopi Susu Pisang,Coffee,22000,31,31,682000,4.58,1.29,0.91
+24,Extra Regal,Topping/Addon,5000,32,32,160000,4.28,1.33,0.94
+3,Cafe Latte,Coffee,18000,32,32,576000,4.53,1.33,0.94
+55,Lychee Tea,Non-Coffee,18000,32,32,576000,4.41,1.33,0.94
+20,Kopi Susu Coklat,Coffee,20000,32,32,640000,4.5,1.33,0.94
+68,Otak-Otak,Snack,15000,33,33,495000,3.73,1.37,0.97
+46,Lemon Squash,Non-Coffee,18000,33,33,594000,3.88,1.37,0.97
+5,Caramel Macchiato,Coffee,20000,33,33,660000,4.55,1.37,0.97
