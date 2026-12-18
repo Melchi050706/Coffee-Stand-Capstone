@@ -85,7 +85,7 @@ Gunakan seluruh berkas CSV di dalam folder **`Dataset Summary/`** sebagai basis 
 
 ## Cara Menjalankan Dasbor Streamlit (Lokal)
 
-Saat ini dasbor dijalankan secara lokal dan dipersiapkan untuk *deployment* ke **Streamlit Community Cloud**. Untuk menjalankannya di komputer lokal:
+Dashboard bisa dijalankan secara *lokal* atau menggunakan cloud. Berikut link cloud: https://coffee-stand-capstonee-yxdrdpwztuw543xf8p6hx6.streamlit.app/
 
 1. Pastikan Python 3.10+ sudah terpasang, lalu buka terminal pada direktori utama repositori (`Coffee-Stand-Capstone/`) atau langsung di dalam folder `analisis-data/`.
 2. Instal seluruh pustaka yang dibutuhkan:
