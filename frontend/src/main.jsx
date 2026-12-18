@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   BrowserRouter,
@@ -10,9 +10,49 @@ import {
   useNavigate,
   useLocation,
 } from 'react-router-dom';
-import api, { rupiah, errMsg, imgSrc } from './api.js';
+import api, { rupiah, errMsg, imgSrc, uploadPhoto } from './api.js';
 import cfg from './config.js';
 import './styles.css';
+
+// HELPER PENYIMPANAN AMAN
+
+const safeLoadJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
+  } catch {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Abaikan jika browser memblokir storage
+    }
+    return fallback;
+  }
+};
+
+const safeSetItem = (key, value) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Abaikan jika storage penuh atau diblokir
+  }
+};
+
+const safeRemoveItem = (key) => {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Abaikan jika browser memblokir storage
+  }
+};
+
+// Tipografi judul section yang seragam untuk seluruh halaman depan
+const sectionHeadingStyle = {
+  fontSize: 'clamp(1.625rem, 3vw, 2.125rem)',
+  lineHeight: 1.18,
+  letterSpacing: '-0.015em',
+};
 
 // KOMPONEN IKON SVG SEDERHANA
 
@@ -139,19 +179,72 @@ function Icon({ name, className = 'w-4 h-4' }) {
   }
 }
 
-// KOMPONEN DIALOG KONFIRMASI PROFESIONAL
+// KOMPONEN BANNER PESAN BERKONTRAS JELAS
+
+function Notice({ type = 'info', className = '', children, action }) {
+  if (!children) return null;
+
+  const tone =
+    type === 'ok'
+      ? 'bg-emerald-50 border-emerald-200 border-l-emerald-600 text-emerald-900'
+      : type === 'err'
+      ? 'bg-red-50 border-red-200 border-l-red-600 text-red-900'
+      : 'bg-amber-50 border-amber-200 border-l-amber-600 text-amber-950';
+
+  return (
+    <div
+      role={type === 'err' ? 'alert' : 'status'}
+      className={`rounded-xl border border-l-4 px-4 py-3 text-[13.5px] leading-snug flex items-center justify-between gap-3 flex-wrap ${tone} ${className}`}
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+// KOMPONEN GAMBAR AMAN (FALLBACK SAAT GAGAL DIMUAT)
+
+function SafeImage({ src, alt = '', className = '', loading = 'lazy', fallback = null }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+
+  if (!src || failedSrc === src) {
+    return fallback;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={loading}
+      className={className}
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
+// KOMPONEN DIALOG KONFIRMASI
 
 function ConfirmModal({
   open,
   title,
   message,
   confirmText = 'Hapus',
+  confirmingText = 'Menghapus…',
   cancelText = 'Batal',
   busy = false,
   onConfirm,
   onCancel,
 }) {
   const [hoverConfirm, setHoverConfirm] = useState(false);
+
+  useEffect(() => {
+    if (!open || busy) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, busy, onCancel]);
 
   if (!open) return null;
 
@@ -208,7 +301,7 @@ function ConfirmModal({
               color: '#ffffff',
             }}
           >
-            {busy ? 'Menghapus…' : confirmText}
+            {busy ? confirmingText : confirmText}
           </button>
         </div>
       </div>
@@ -223,18 +316,18 @@ function CategoryScroller({ categories, active, onSelect }) {
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
 
-  const checkScroll = () => {
+  const checkScroll = useCallback(() => {
     const el = trackRef.current;
     if (!el) return;
     setCanLeft(el.scrollLeft > 4);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  };
+  }, []);
 
   useEffect(() => {
     checkScroll();
     window.addEventListener('resize', checkScroll);
     return () => window.removeEventListener('resize', checkScroll);
-  }, [categories]);
+  }, [categories, checkScroll]);
 
   const scrollByAmount = (offset) => {
     const el = trackRef.current;
@@ -308,7 +401,7 @@ function ProtectedRoute({ user, allowedRoles, children }) {
           Akun kamu masuk sebagai <strong className="uppercase">{user.role}</strong>. Fitur ini hanya dapat diakses oleh Barista atau Owner.
         </p>
         <Link to="/kasir" className="btn pill mt-2">
-          Kembali ke Kasir POS
+          Kembali ke Kasir
         </Link>
       </div>
     );
@@ -327,6 +420,7 @@ function PublicLayout({ customerCart, user, toast, onCloseToast, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isHome = location.pathname === '/';
+  const isCartPage = location.pathname === '/keranjang';
   const isSolid = !isHome || scrolled || menuOpen;
   const isStaff = Boolean(user);
   const adminHome = user?.role === 'kasir' ? '/kasir' : '/dashboard';
@@ -451,7 +545,7 @@ function PublicLayout({ customerCart, user, toast, onCloseToast, children }) {
 
       <main className={!isHome ? 'page-offset' : ''}>{children}</main>
 
-      {!isStaff && toast && (
+      {!isStaff && !isCartPage && toast && (
         <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-5 sm:right-5 z-50 flex items-center justify-between sm:justify-start gap-3 bg-esp text-cream border border-hero-accent/40 px-4 py-3 rounded-xl shadow-xl">
           <div className="text-[13.5px] min-w-0">
             <strong className="text-paper">{toast}</strong>{' '}
@@ -511,45 +605,11 @@ function PublicLayout({ customerCart, user, toast, onCloseToast, children }) {
   );
 }
 
-// LAYOUT ADMIN SIDEBAR (OWNER, BARISTA, KASIR)
+// ISI SIDEBAR ADMIN
 
-function AdminLayout({ user, onLogout, children }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const location = useLocation();
-  const navigate = useNavigate();
-
+function AdminSidebarContent({ user, onClose, onLogout }) {
   const isOwner = user?.role === 'owner';
   const canManage = user?.role === 'barista' || isOwner;
-
-  useEffect(() => {
-    setSidebarOpen(false);
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
-
-  const keluarAkun = () => {
-    onLogout();
-    navigate('/');
-  };
-
-  const pageTitleMap = {
-    '/dashboard': { title: 'Dashboard Ringkasan', subtitle: 'Pantau performa transaksi & aktivitas kedai hari ini' },
-    '/kasir': { title: 'Kasir POS', subtitle: 'Catat transaksi pesanan pelanggan secara cepat' },
-    '/kelola': { title: 'Kelola Menu', subtitle: 'Atur daftar minuman, harga, dan ketersediaan stok' },
-    '/foto-produk': { title: 'Foto Produk', subtitle: 'Kelola gambar tampilan setiap menu' },
-    '/staf': { title: 'Akun Staf', subtitle: 'Kelola hak akses Kasir, Barista, dan Owner' },
-    '/panduan': { title: 'Panduan Operasional', subtitle: 'Petunjuk penggunaan sistem untuk seluruh tim' },
-  };
-  const currentMeta = pageTitleMap[location.pathname] || {
-    title: 'Panel Pengelola',
-    subtitle: 'Coffee Stand Backoffice',
-  };
-
-  const tanggalHariIni = new Date().toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
 
   const navLinkClass = ({ isActive }) =>
     `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all ${
@@ -558,16 +618,15 @@ function AdminLayout({ user, onLogout, children }) {
         : 'text-cream/75 hover:bg-white/[0.07] hover:text-paper'
     }`;
 
-  const SidebarContent = () => (
+  return (
     <div className="flex flex-col h-full bg-[#160f0c] text-cream select-none">
-      {/* Logo Atas */}
       <div className="px-5 py-5 border-b border-white/[0.08] flex items-center justify-between">
         <Link to="/dashboard" className="flex items-center">
           <img src="/logo.png" alt="Coffee Stand" className="h-4 w-auto invert" />
         </Link>
         <button
           type="button"
-          onClick={() => setSidebarOpen(false)}
+          onClick={onClose}
           className="lg:hidden w-8 h-8 p-0 flex items-center justify-center rounded-lg bg-white/5 border-transparent text-cream/75 hover:text-white"
           aria-label="Tutup menu"
         >
@@ -575,7 +634,6 @@ function AdminLayout({ user, onLogout, children }) {
         </button>
       </div>
 
-      {/* Daftar Menu Navigasi */}
       <div className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6">
         <div>
           <div className="px-3 mb-2 text-[10.5px] font-bold uppercase tracking-[0.16em] text-cream/40">
@@ -588,7 +646,7 @@ function AdminLayout({ user, onLogout, children }) {
             </NavLink>
             <NavLink to="/kasir" className={navLinkClass}>
               <Icon name="pos" />
-              <span>Kasir POS</span>
+              <span>Kasir</span>
             </NavLink>
           </div>
         </div>
@@ -621,6 +679,15 @@ function AdminLayout({ user, onLogout, children }) {
                 <Icon name="users" />
                 <span>Akun Staf</span>
               </NavLink>
+              <a
+                href="https://share.google/3Zz2GZr4575iBDt00"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all text-cream/75 hover:bg-white/[0.07] hover:text-paper"
+              >
+                <Icon name="external" />
+                <span>Analytics Dashboard</span>
+              </a>
             </div>
           </div>
         )}
@@ -638,16 +705,15 @@ function AdminLayout({ user, onLogout, children }) {
         </div>
       </div>
 
-      {/* Profil & Tombol Keluar di Bawah */}
       <div className="p-3.5 border-t border-white/[0.08] space-y-2.5 bg-[#110b09]">
         <div className="px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.07] flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-hero-accent/20 border border-hero-accent/40 text-hero-accent flex items-center justify-center font-bold text-sm shrink-0">
-            {user.name?.charAt(0)?.toUpperCase() || 'S'}
+            {user?.name?.charAt(0)?.toUpperCase() || 'S'}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-semibold text-paper truncate">{user.name}</div>
+            <div className="text-[13.5px] font-semibold text-paper truncate">{user?.name}</div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-hero-accent">
-              {user.role}
+              {user?.role}
             </div>
           </div>
         </div>
@@ -663,7 +729,7 @@ function AdminLayout({ user, onLogout, children }) {
           </Link>
           <button
             type="button"
-            onClick={keluarAkun}
+            onClick={onLogout}
             className="w-full flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-[13px] font-medium bg-[#a33333]/20 border-[#a33333]/40 text-[#f3a6a6] hover:bg-[#a33333] hover:text-white transition-colors"
           >
             <Icon name="logout" className="w-4 h-4" />
@@ -673,15 +739,51 @@ function AdminLayout({ user, onLogout, children }) {
       </div>
     </div>
   );
+}
+
+// LAYOUT ADMIN SIDEBAR (OWNER, BARISTA, KASIR)
+
+function AdminLayout({ user, onLogout, children }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setSidebarOpen(false);
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+
+  const keluarAkun = () => {
+    onLogout();
+    navigate('/');
+  };
+
+  const pageTitleMap = {
+    '/dashboard': { title: 'Dashboard Ringkasan', subtitle: 'Pantau performa transaksi & aktivitas kedai hari ini' },
+    '/kasir': { title: 'Kasir', subtitle: 'Catat transaksi pesanan pelanggan secara cepat' },
+    '/kelola': { title: 'Kelola Menu', subtitle: 'Atur daftar minuman, harga, dan ketersediaan stok' },
+    '/foto-produk': { title: 'Foto Produk', subtitle: 'Unggah dan atur foto tampilan setiap menu' },
+    '/staf': { title: 'Akun Staf', subtitle: 'Kelola hak akses Kasir, Barista, dan Owner' },
+    '/panduan': { title: 'Panduan Operasional', subtitle: 'Petunjuk penggunaan sistem untuk seluruh tim' },
+  };
+  const currentMeta = pageTitleMap[location.pathname] || {
+    title: 'Panel Pengelola',
+    subtitle: 'Coffee Stand Backoffice',
+  };
+
+  const tanggalHariIni = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   return (
     <div className="min-h-screen flex bg-[#f5efe6] text-ink">
-      {/* Sidebar Desktop */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen border-r border-black/10">
-        <SidebarContent />
+        <AdminSidebarContent user={user} onClose={() => setSidebarOpen(false)} onLogout={keluarAkun} />
       </aside>
 
-      {/* Drawer Sidebar Mobile */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
@@ -689,12 +791,11 @@ function AdminLayout({ user, onLogout, children }) {
             onClick={() => setSidebarOpen(false)}
           />
           <div className="relative w-64 max-w-[80vw] h-full z-10 shadow-2xl">
-            <SidebarContent />
+            <AdminSidebarContent user={user} onClose={() => setSidebarOpen(false)} onLogout={keluarAkun} />
           </div>
         </div>
       )}
 
-      {/* Konten Utama Kanan */}
       <div className="flex-1 flex flex-col min-w-0">
         <header className="sticky top-0 z-30 bg-paper/90 backdrop-blur-md border-b border-line px-4 sm:px-7 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -735,28 +836,68 @@ function AdminLayout({ user, onLogout, children }) {
   );
 }
 
-//  HALAMAN DASHBOARD RINGKASAN
+// HALAMAN DASHBOARD RINGKASAN
 
 function DashboardPage({ user }) {
   const [sum, setSum] = useState(null);
-  const [menu, setMenu] = useState([]);
+  const [menu, setMenu] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sumErr, setSumErr] = useState('');
+  const [menuErr, setMenuErr] = useState('');
 
   const isOwner = user?.role === 'owner';
   const canManage = user?.role === 'barista' || isOwner;
 
-  useEffect(() => {
-    Promise.all([
-      api.get('/reports/summary').then((r) => setSum(r.data)).catch(() => {}),
-      api.get('/menu').then((r) => setMenu(r.data)).catch(() => {}),
-    ]).finally(() => setLoading(false));
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    const [sumRes, menuRes] = await Promise.allSettled([
+      api.get('/reports/summary'),
+      api.get('/menu'),
+    ]);
+
+    if (sumRes.status === 'fulfilled') {
+      setSum(sumRes.value.data);
+      setSumErr('');
+    } else {
+      setSum(null);
+      setSumErr(errMsg(sumRes.reason));
+    }
+
+    if (menuRes.status === 'fulfilled') {
+      setMenu(Array.isArray(menuRes.value.data) ? menuRes.value.data : []);
+      setMenuErr('');
+    } else {
+      setMenu(null);
+      setMenuErr(errMsg(menuRes.reason));
+    }
+
+    setLoading(false);
   }, []);
 
-  const menuAktif = menu.filter((m) => m.is_available && m.price != null).length;
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const menuList = Array.isArray(menu) ? menu : [];
+  const menuAktif = menuList.filter((m) => m.is_available && m.price != null).length;
   const produkTerlaris = sum?.top_products?.[0];
 
   return (
     <div className="space-y-6">
+      {(sumErr || menuErr) && (
+        <Notice
+          type="err"
+          action={
+            <button type="button" className="btn ghost small" onClick={loadData} disabled={loading}>
+              Coba Lagi
+            </button>
+          }
+        >
+          {sumErr && <div>Gagal memuat ringkasan transaksi: {sumErr}</div>}
+          {menuErr && <div>Gagal memuat data menu: {menuErr}</div>}
+        </Notice>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs flex items-start justify-between gap-4">
           <div>
@@ -764,10 +905,10 @@ function DashboardPage({ user }) {
               Pendapatan Hari Ini
             </span>
             <div className="text-[26px] font-bold text-esp mt-1.5 leading-tight">
-              {loading ? '…' : rupiah(sum?.total || 0)}
+              {loading ? '…' : sum ? rupiah(sum.total || 0) : '—'}
             </div>
             <p className="text-[12.5px] text-[#6b5a50] mt-1.5 mb-0">
-              Total pemasukan tercatat hari ini
+              {sum ? 'Total pemasukan tercatat hari ini' : 'Data belum tersedia'}
             </p>
           </div>
           <div className="w-11 h-11 rounded-xl bg-cara/15 text-cara flex items-center justify-center shrink-0">
@@ -781,10 +922,10 @@ function DashboardPage({ user }) {
               Total Transaksi
             </span>
             <div className="text-[26px] font-bold text-esp mt-1.5 leading-tight">
-              {loading ? '…' : `${sum?.count || 0} Pesanan`}
+              {loading ? '…' : sum ? `${sum.count || 0} Pesanan` : '—'}
             </div>
             <p className="text-[12.5px] text-[#6b5a50] mt-1.5 mb-0">
-              {menuAktif} dari {menu.length} menu siap dijual
+              {menu ? `${menuAktif} dari ${menuList.length} menu siap dijual` : 'Status menu belum tersedia'}
             </p>
           </div>
           <div className="w-11 h-11 rounded-xl bg-esp/10 text-esp flex items-center justify-center shrink-0">
@@ -798,10 +939,12 @@ function DashboardPage({ user }) {
               Menu Terlaris Hari Ini
             </span>
             <div className="text-[22px] font-bold text-esp mt-1.5 leading-tight truncate">
-              {loading ? '…' : produkTerlaris ? produkTerlaris.name : 'Belum ada data'}
+              {loading ? '…' : !sum ? '—' : produkTerlaris ? produkTerlaris.name : 'Belum ada data'}
             </div>
             <p className="text-[12.5px] text-[#6b5a50] mt-1.5 mb-0">
-              {produkTerlaris
+              {!sum
+                ? 'Data belum tersedia'
+                : produkTerlaris
                 ? `Terjual ${produkTerlaris.qty} gelas hari ini`
                 : 'Belum ada transaksi tercatat'}
             </p>
@@ -847,7 +990,9 @@ function DashboardPage({ user }) {
             </div>
           ) : (
             <div className="py-10 text-center text-[#7a6659] text-[13.5px] bg-cream/60 rounded-xl border border-dashed border-line">
-              Belum ada aktivitas transaksi untuk ditampilkan pada grafik jam ramai.
+              {sumErr
+                ? 'Grafik jam ramai tidak dapat ditampilkan karena gagal memuat data.'
+                : 'Belum ada aktivitas transaksi untuk ditampilkan pada grafik jam ramai.'}
             </div>
           )}
         </div>
@@ -880,7 +1025,9 @@ function DashboardPage({ user }) {
             </div>
           ) : (
             <div className="py-10 text-center text-[#7a6659] text-[13.5px] bg-cream/60 rounded-xl border border-dashed border-line">
-              Belum ada produk terjual hari ini.
+              {sumErr
+                ? 'Produk terlaris tidak dapat ditampilkan.'
+                : 'Belum ada produk terjual hari ini.'}
             </div>
           )}
         </div>
@@ -899,7 +1046,7 @@ function DashboardPage({ user }) {
               <Icon name="pos" />
             </div>
             <div>
-              <div className="font-semibold text-[13.5px] text-esp">Buka Kasir POS</div>
+              <div className="font-semibold text-[13.5px] text-esp">Buka Kasir</div>
               <div className="text-[11.5px] text-[#7a6659]">Input pesanan baru</div>
             </div>
           </Link>
@@ -954,26 +1101,59 @@ function DashboardPage({ user }) {
   );
 }
 
-//  HALAMAN KASIR POS
+// HALAMAN KASIR
 
 function Kasir({ user, cart, setCart, add }) {
   const [menu, setMenu] = useState([]);
   const [cats, setCats] = useState([]);
   const [cat, setCat] = useState('Semua');
   const [q, setQ] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [sum, setSum] = useState(null);
+  const [sumErr, setSumErr] = useState('');
+  const [loadErr, setLoadErr] = useState('');
+  const [loadingMenu, setLoadingMenu] = useState(true);
   const [note, setNote] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const load = () => {
-    api.get('/menu').then((r) => setMenu(r.data));
-    api.get('/categories').then((r) => setCats(r.data.map((c) => c.name))).catch(() => {});
-    api.get('/reports/summary').then((r) => setSum(r.data)).catch(() => {});
-  };
+  const load = useCallback(async () => {
+    setLoadingMenu(true);
+    const [menuRes, catRes, sumRes] = await Promise.allSettled([
+      api.get('/menu'),
+      api.get('/categories'),
+      api.get('/reports/summary'),
+    ]);
+
+    let loadedMenu = [];
+    if (menuRes.status === 'fulfilled') {
+      loadedMenu = Array.isArray(menuRes.value.data) ? menuRes.value.data : [];
+      setMenu(loadedMenu);
+      setLoadErr('');
+    } else {
+      setLoadErr(errMsg(menuRes.reason));
+    }
+
+    if (catRes.status === 'fulfilled') {
+      setCats(
+        Array.isArray(catRes.value.data) ? catRes.value.data.map((c) => c.name) : []
+      );
+    } else if (loadedMenu.length) {
+      setCats([...new Set(loadedMenu.map((m) => m.category).filter(Boolean))]);
+    }
+
+    if (sumRes.status === 'fulfilled') {
+      setSum(sumRes.value.data);
+      setSumErr('');
+    } else {
+      setSumErr(errMsg(sumRes.reason));
+    }
+
+    setLoadingMenu(false);
+  }, []);
 
   useEffect(() => {
     if (user) load();
-  }, [user]);
+  }, [user, load]);
 
   const total = cart.reduce((a, b) => a + b.qty * b.price, 0);
   const totalGelasan = cart.reduce((a, b) => a + b.qty, 0);
@@ -981,18 +1161,22 @@ function Kasir({ user, cart, setCart, add }) {
   const pay = async () => {
     if (!cart.length || saving) return;
     setSaving(true);
-    setNote({ info: 'Memproses transaksi…' });
+    setNote({ type: 'info', text: 'Memproses transaksi…' });
     try {
       const t = (
         await api.post('/transactions', {
+          payment_method: paymentMethod,
           items: cart.map((c) => ({ menu_item_id: c.id, quantity: c.qty })),
         })
       ).data;
       setCart([]);
-      setNote({ ok: `Transaksi ${t.transaction_number} tersimpan: ${rupiah(t.total)}` });
+      setNote({
+        type: 'ok',
+        text: `Transaksi ${t.transaction_number} tersimpan (${paymentMethod.toUpperCase()}): ${rupiah(t.total)}`,
+      });
       load();
     } catch (x) {
-      setNote({ err: errMsg(x) });
+      setNote({ type: 'err', text: errMsg(x) });
     }
     setSaving(false);
   };
@@ -1008,131 +1192,167 @@ function Kasir({ user, cart, setCart, add }) {
     .sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-      <div className="lg:col-span-2 bg-paper border border-line rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col gap-3">
-          <div className="w-full sm:max-w-xs">
-            <SearchInput value={q} onChange={setQ} placeholder="Cari menu POS…" />
-          </div>
-          <CategoryScroller
-            categories={['Semua', ...cats]}
-            active={cat}
-            onSelect={setCat}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
-          {menuSiapJual.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => add(m)}
-              className="p-3.5 rounded-xl bg-cream/65 border border-line text-left hover:border-cara hover:bg-sand/60 transition-all flex flex-col justify-between gap-2"
-            >
-              <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#8c7561]">
-                  {m.category}
-                </span>
-                <span className="block font-semibold text-[14px] text-ink leading-snug mt-0.5">
-                  {m.name}
-                </span>
-              </div>
-              <span className="text-[13px] font-bold text-cara">{rupiah(m.price)}</span>
+    <div className="space-y-4">
+      {loadErr && (
+        <Notice
+          type="err"
+          action={
+            <button type="button" className="btn ghost small" onClick={load} disabled={loadingMenu}>
+              Coba Lagi
             </button>
-          ))}
+          }
+        >
+          Gagal memuat daftar menu POS: {loadErr}
+        </Notice>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="lg:col-span-2 bg-paper border border-line rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="flex flex-col gap-3">
+            <div className="w-full sm:max-w-xs">
+              <SearchInput value={q} onChange={setQ} placeholder="Cari nama menu…" />
+            </div>
+            <CategoryScroller
+              categories={['Semua', ...cats]}
+              active={cat}
+              onSelect={setCat}
+            />
+          </div>
+
+          {loadingMenu && !menu.length ? (
+            <p className="text-center text-[#7a6659] py-8">Memuat daftar menu…</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
+                {menuSiapJual.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => add(m)}
+                    className="p-3.5 rounded-xl bg-cream/65 border border-line text-left hover:border-cara hover:bg-sand/60 transition-all flex flex-col justify-between gap-2"
+                  >
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-[#8c7561]">
+                        {m.category}
+                      </span>
+                      <span className="block font-semibold text-[14px] text-ink leading-snug mt-0.5">
+                        {m.name}
+                      </span>
+                    </div>
+                    <span className="text-[13px] font-bold text-cara">{rupiah(m.price)}</span>
+                  </button>
+                ))}
+              </div>
+
+              {!menuSiapJual.length && !loadErr && (
+                <p className="text-center text-[#7a6659] py-8">
+                  Tidak ada menu siap jual yang cocok.
+                </p>
+              )}
+            </>
+          )}
         </div>
 
-        {!menuSiapJual.length && (
-          <p className="text-center text-[#7a6659] py-8">
-            Tidak ada menu siap jual yang cocok.
-          </p>
-        )}
-      </div>
+        <div className="space-y-5">
+          <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-line">
+              <h2 className="m-0 text-[18px]">Pesanan Aktif</h2>
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCart([])}
+                  className="py-1 px-2.5 text-[11.5px] bg-transparent border-line text-[#7a6659] hover:text-[#a33333] hover:border-[#a33333]"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
 
-      <div className="space-y-5">
-        <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs">
-          <div className="flex items-center justify-between pb-3 border-b border-line">
-            <h2 className="m-0 text-[18px]">Pesanan Aktif</h2>
-            {cart.length > 0 && (
+            {!cart.length ? (
+              <p className="text-[13.5px] text-[#7a6659] py-6 text-center m-0">
+                Klik menu di sebelah kiri untuk mulai mencatat pesanan.
+              </p>
+            ) : (
+              <div className="divide-y divide-line my-2">
+                {cart.map((c) => (
+                  <div className="py-2.5 flex items-center justify-between gap-2" key={c.id}>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] font-semibold text-ink truncate">{c.name}</div>
+                      <div className="text-[11.5px] text-[#7a6659]">{rupiah(c.price)}</div>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 bg-cream border border-line rounded-lg px-1 py-0.5 shrink-0">
+                      <button
+                        type="button"
+                        className="py-0 px-2 text-[13px]"
+                        onClick={() =>
+                          setCart(
+                            cart
+                              .map((x) => (x.id === c.id ? { ...x, qty: x.qty - 1 } : x))
+                              .filter((x) => x.qty > 0)
+                          )
+                        }
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[18px] text-center text-[13px] font-bold text-esp">
+                        {c.qty}
+                      </span>
+                      <button
+                        type="button"
+                        className="py-0 px-2 text-[13px]"
+                        onClick={() => add(c)}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <b className="text-[13px] text-esp min-w-[76px] text-right">
+                      {rupiah(c.qty * c.price)}
+                    </b>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="pt-3 mt-2 border-t border-line space-y-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-[#6b5a50]">
+                  Metode Pembayaran
+                </label>
+                <select
+                  className="w-full"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                >
+                  <option value="cash">Tunai (Cash)</option>
+                  <option value="qris">QRIS</option>
+                  <option value="transfer">Transfer Bank</option>
+                </select>
+              </div>
+
+              <div className="flex justify-between items-baseline">
+                <span className="text-[13px] text-[#6b5a50]">
+                  Total ({totalGelasan} item)
+                </span>
+                <strong className="text-[21px] text-esp">{rupiah(total)}</strong>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setCart([])}
-                className="py-1 px-2.5 text-[11.5px] bg-transparent border-line text-[#7a6659] hover:text-[#a33333] hover:border-[#a33333]"
+                className="btn w-full py-2.5 font-semibold"
+                disabled={!cart.length || saving}
+                onClick={pay}
               >
-                Reset
+                {saving ? 'Menyimpan…' : 'Simpan Transaksi'}
               </button>
+            </div>
+
+            {note && (
+              <Notice type={note.type} className="mt-3">
+                {note.text}
+              </Notice>
             )}
           </div>
 
-          {!cart.length ? (
-            <p className="text-[13.5px] text-[#7a6659] py-6 text-center m-0">
-              Klik menu di sebelah kiri untuk mulai mencatat pesanan.
-            </p>
-          ) : (
-            <div className="divide-y divide-line my-2">
-              {cart.map((c) => (
-                <div className="py-2.5 flex items-center justify-between gap-2" key={c.id}>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-ink truncate">{c.name}</div>
-                    <div className="text-[11.5px] text-[#7a6659]">{rupiah(c.price)}</div>
-                  </div>
-                  <div className="inline-flex items-center gap-1.5 bg-cream border border-line rounded-lg px-1 py-0.5 shrink-0">
-                    <button
-                      type="button"
-                      className="py-0 px-2 text-[13px]"
-                      onClick={() =>
-                        setCart(
-                          cart
-                            .map((x) => (x.id === c.id ? { ...x, qty: x.qty - 1 } : x))
-                            .filter((x) => x.qty > 0)
-                        )
-                      }
-                    >
-                      −
-                    </button>
-                    <span className="min-w-[18px] text-center text-[13px] font-bold text-esp">
-                      {c.qty}
-                    </span>
-                    <button
-                      type="button"
-                      className="py-0 px-2 text-[13px]"
-                      onClick={() => add(c)}
-                    >
-                      +
-                    </button>
-                  </div>
-                  <b className="text-[13px] text-esp min-w-[76px] text-right">
-                    {rupiah(c.qty * c.price)}
-                  </b>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="pt-3 mt-2 border-t border-line">
-            <div className="flex justify-between items-baseline mb-3">
-              <span className="text-[13px] text-[#6b5a50]">
-                Total ({totalGelasan} item)
-              </span>
-              <strong className="text-[21px] text-esp">{rupiah(total)}</strong>
-            </div>
-
-            <button
-              type="button"
-              className="btn w-full py-2.5 font-semibold"
-              disabled={!cart.length || saving}
-              onClick={pay}
-            >
-              {saving ? 'Menyimpan…' : 'Simpan Transaksi'}
-            </button>
-          </div>
-
-          {note?.ok && <p className="msg ok mt-3 mb-0 text-[13px]">{note.ok}</p>}
-          {note?.err && <p className="msg err mt-3 mb-0 text-[13px]">{note.err}</p>}
-          {note?.info && <p className="msg mt-3 mb-0 text-[13px]">{note.info}</p>}
-        </div>
-
-        {sum && (
           <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#7a6659]">
@@ -1142,11 +1362,17 @@ function Kasir({ user, cart, setCart, add }) {
                 Detail →
               </Link>
             </div>
-            <div className="text-[18px] font-bold text-esp">
-              {sum.count} transaksi · {rupiah(sum.total)}
-            </div>
+            {sum ? (
+              <div className="text-[18px] font-bold text-esp">
+                {sum.count} transaksi · {rupiah(sum.total)}
+              </div>
+            ) : (
+              <div className="text-[13px] text-[#7a6659]">
+                {sumErr ? `Gagal memuat rekap: ${sumErr}` : 'Memuat rekap…'}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -1169,9 +1395,16 @@ function Kelola({ user }) {
 
   const [menu, setMenu] = useState([]);
   const [cats, setCats] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [form, setForm] = useState(formKosong);
   const [editId, setEditId] = useState(null);
+  const [editingItem, setEditingItem] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [filePreview, setFilePreview] = useState('');
+  const [removeDbPhoto, setRemoveDbPhoto] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalErr, setModalErr] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState(null);
@@ -1181,25 +1414,73 @@ function Kelola({ user }) {
 
   const isOwner = user.role === 'owner';
 
-  const load = () => {
-    api.get('/menu').then((r) => setMenu(r.data));
-    api.get('/categories').then((r) => setCats(r.data));
-  };
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [menuRes, catRes] = await Promise.allSettled([
+      api.get('/menu'),
+      api.get('/categories'),
+    ]);
+
+    const errs = [];
+    if (menuRes.status === 'fulfilled') {
+      setMenu(Array.isArray(menuRes.value.data) ? menuRes.value.data : []);
+    } else {
+      errs.push(`Menu: ${errMsg(menuRes.reason)}`);
+    }
+
+    if (catRes.status === 'fulfilled') {
+      setCats(Array.isArray(catRes.value.data) ? catRes.value.data : []);
+    } else {
+      errs.push(`Kategori: ${errMsg(catRes.reason)}`);
+    }
+
+    setLoadErr(errs.join(' · '));
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     if (user) load();
-  }, [user]);
+  }, [user, load]);
 
-  const ubahField = (key, value) => setForm({ ...form, [key]: value });
+  useEffect(() => {
+    if (!selectedFile) {
+      setFilePreview('');
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setFilePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
+
+  const ubahField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const tutupModal = () => {
+    if (busy) return;
+    setModalOpen(false);
+    setModalErr('');
+    setSelectedFile(null);
+    setRemoveDbPhoto(false);
+    setEditingItem(null);
+    setEditId(null);
+    setForm(formKosong);
+  };
 
   const bukaTambah = () => {
     setEditId(null);
+    setEditingItem(null);
+    setSelectedFile(null);
+    setRemoveDbPhoto(false);
+    setModalErr('');
     setForm(formKosong);
     setModalOpen(true);
   };
 
   const bukaUbah = (item) => {
     setEditId(item.id);
+    setEditingItem(item);
+    setSelectedFile(null);
+    setRemoveDbPhoto(false);
+    setModalErr('');
     setForm({
       category_id: item.category_id,
       name: item.name,
@@ -1214,49 +1495,91 @@ function Kelola({ user }) {
     setModalOpen(true);
   };
 
-  const buatPayload = (sedangEdit) => {
-    const cleanUrl = form.image_url.trim();
-    return {
-      category_id: Number(form.category_id) || undefined,
-      name: form.name,
-      description: form.description,
-      price: form.price === '' ? null : Number(form.price),
-      image_url: sedangEdit ? cleanUrl : (cleanUrl || null),
+  const simpanMenu = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setModalErr('');
+
+    const trimmedName = form.name.trim();
+    if (trimmedName.length < 2) {
+      setModalErr('Nama menu minimal 2 karakter.');
+      return;
+    }
+    if (!Number(form.category_id)) {
+      setModalErr('Pilih kategori menu terlebih dahulu.');
+      return;
+    }
+
+    const parsedPrice = form.price === '' ? null : Number(form.price);
+    if (parsedPrice !== null && (!Number.isInteger(parsedPrice) || parsedPrice < 0)) {
+      setModalErr('Harga harus berupa angka bulat tidak negatif.');
+      return;
+    }
+
+    const payload = {
+      category_id: Number(form.category_id),
+      name: trimmedName,
+      description: form.description.trim(),
+      price: parsedPrice,
+      image_url: form.image_url.trim() || null,
       is_available: form.is_available,
       taste_profile: form.taste_profile || null,
       caffeine_level: form.caffeine_level ? Number(form.caffeine_level) : null,
       temperature_type: form.temperature_type || null,
     };
-  };
 
-  const simpanMenu = async (e) => {
-    e.preventDefault();
     setBusy(true);
+    let savedId = editId;
     try {
       if (editId) {
-        try {
-          await api.delete(`/menu/${editId}/image`);
-        } catch (err) {
-          if (err?.response?.status !== 404) throw err;
-        }
-        await api.put('/menu/' + editId, buatPayload(true));
+        await api.put('/menu/' + editId, payload);
       } else {
-        await api.post('/menu', buatPayload(false));
+        const res = await api.post('/menu', payload);
+        savedId = res.data?.id;
       }
-
-      setNote({
-        ok: editId
-          ? `Menu "${form.name}" berhasil diperbarui.`
-          : `Menu "${form.name}" ditambahkan.`,
-      });
-      setModalOpen(false);
-      setForm(formKosong);
-      setEditId(null);
-      load();
     } catch (err) {
-      setNote({ err: errMsg(err) });
+      // Foto lama tetap aman karena belum disentuh
+      setModalErr(errMsg(err));
+      setBusy(false);
+      return;
     }
+
+    // Tahap foto dijalankan SETELAH data menu berhasil tersimpan
+    let photoWarning = '';
+    if (selectedFile && savedId) {
+      try {
+        await uploadPhoto(savedId, selectedFile);
+      } catch (photoErr) {
+        photoWarning = `Menu "${trimmedName}" tersimpan, namun foto gagal diunggah: ${errMsg(photoErr)}. Silakan unggah ulang lewat menu Foto Produk.`;
+      }
+    } else if (editId && removeDbPhoto && editingItem?.has_image) {
+      try {
+        await api.delete(`/menu/${editId}/image`);
+      } catch (delErr) {
+        photoWarning = `Perubahan menu "${trimmedName}" tersimpan, namun foto unggahan gagal dihapus: ${errMsg(delErr)}.`;
+      }
+    }
+
+    if (photoWarning) {
+      setNote({ type: 'err', text: photoWarning });
+    } else {
+      setNote({
+        type: 'ok',
+        text: editId
+          ? `Menu "${trimmedName}" berhasil diperbarui.`
+          : `Menu "${trimmedName}" ditambahkan.`,
+      });
+    }
+
     setBusy(false);
+    setModalOpen(false);
+    setModalErr('');
+    setSelectedFile(null);
+    setRemoveDbPhoto(false);
+    setEditingItem(null);
+    setEditId(null);
+    setForm(formKosong);
+    load();
   };
 
   const konfirmasiHapusMenu = async () => {
@@ -1264,11 +1587,14 @@ function Kelola({ user }) {
     setDeleting(true);
     try {
       const r = await api.delete('/menu/' + deleteTarget.id);
-      setNote({ ok: r.data?.message || `Menu "${deleteTarget.name}" dihapus.` });
+      setNote({
+        type: 'ok',
+        text: r.data?.message || `Menu "${deleteTarget.name}" dihapus.`,
+      });
       setDeleteTarget(null);
       load();
     } catch (err) {
-      setNote({ err: errMsg(err) });
+      setNote({ type: 'err', text: errMsg(err) });
       setDeleteTarget(null);
     }
     setDeleting(false);
@@ -1284,12 +1610,30 @@ function Kelola({ user }) {
 
   const labelStyle = 'block text-[11.5px] font-semibold uppercase tracking-wider text-[#6b5a50]';
 
+  const currentPreviewSrc = filePreview
+    ? filePreview
+    : removeDbPhoto
+    ? ''
+    : editingItem?.has_image
+    ? imgSrc(editingItem)
+    : form.image_url.trim();
+
   return (
     <div className="space-y-5">
-      {note?.ok && <p className="msg ok m-0">{note.ok}</p>}
-      {note?.err && <p className="msg err m-0">{note.err}</p>}
+      {loadErr && (
+        <Notice
+          type="err"
+          action={
+            <button type="button" className="btn ghost small" onClick={load} disabled={loading}>
+              Coba Lagi
+            </button>
+          }
+        >
+          Gagal memuat data: {loadErr}
+        </Notice>
+      )}
+      {note && <Notice type={note.type}>{note.text}</Notice>}
 
-      {/* Bar Pencarian & Kategori */}
       <div className="bg-paper border border-line rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="w-full sm:max-w-sm">
@@ -1313,7 +1657,6 @@ function Kelola({ user }) {
         </div>
       </div>
 
-      {/* Tabel Daftar Menu */}
       <div className="bg-paper border border-line rounded-2xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
@@ -1332,11 +1675,12 @@ function Kelola({ user }) {
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-sand overflow-hidden shrink-0 flex items-center justify-center text-[10px] text-[#8c7561] font-bold">
-                        {imgSrc(m) ? (
-                          <img src={imgSrc(m)} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          'IMG'
-                        )}
+                        <SafeImage
+                          src={imgSrc(m)}
+                          alt={m.name}
+                          className="w-full h-full object-cover"
+                          fallback={<span>IMG</span>}
+                        />
                       </div>
                       <div className="min-w-0">
                         <div className="font-semibold text-ink">{m.name}</div>
@@ -1387,17 +1731,28 @@ function Kelola({ user }) {
           </table>
         </div>
 
-        {!filtered.length && (
+        {loading && !menu.length && (
+          <div className="p-8 text-center text-[#7a6659] text-[13.5px]">
+            Memuat daftar menu…
+          </div>
+        )}
+
+        {!loading && !filtered.length && !loadErr && (
           <div className="p-8 text-center text-[#7a6659] text-[13.5px]">
             Tidak ada menu yang sesuai dengan filter saat ini.
           </div>
         )}
       </div>
 
-      {/* Tambah / Ubah Menu */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#160f0c]/60 backdrop-blur-xs">
-          <div className="bg-paper border border-line rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#160f0c]/60 backdrop-blur-xs"
+          onClick={tutupModal}
+        >
+          <div
+            className="bg-paper border border-line rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-line">
               <div>
                 <small className="section-kicker">{editId ? 'EDIT DATA PRODUK' : 'PRODUK BARU'}</small>
@@ -1405,7 +1760,8 @@ function Kelola({ user }) {
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={tutupModal}
+                disabled={busy}
                 className="w-8 h-8 p-0 flex items-center justify-center rounded-full bg-cream border border-line text-[#6b5a50] hover:text-esp hover:bg-sand transition-colors shrink-0"
                 aria-label="Tutup dialog"
               >
@@ -1413,12 +1769,19 @@ function Kelola({ user }) {
               </button>
             </div>
 
+            {modalErr && (
+              <Notice type="err" className="mb-4">
+                {modalErr}
+              </Notice>
+            )}
+
             <form onSubmit={simpanMenu} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label className={labelStyle}>Nama Menu *</label>
                   <input
                     required
+                    minLength={2}
                     className="w-full"
                     value={form.name}
                     onChange={(e) => ubahField('name', e.target.value)}
@@ -1445,6 +1808,7 @@ function Kelola({ user }) {
                   <input
                     type="number"
                     min="0"
+                    step="1"
                     className="w-full"
                     value={form.price}
                     onChange={(e) => ubahField('price', e.target.value)}
@@ -1507,18 +1871,60 @@ function Kelola({ user }) {
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className={labelStyle}>URL / Path Foto (Opsional)</label>
-                <input
-                  type="text"
-                  className="w-full"
-                  value={form.image_url}
-                  onChange={(e) => ubahField('image_url', e.target.value)}
-                  placeholder="/menu/nama-foto.jpg"
-                />
-                <span className="text-[11.5px] text-[#7a6659]">
-                  Kosongkan kolom ini lalu klik simpan untuk menghapus foto produk.
-                </span>
+              <div className="rounded-xl bg-cream/60 border border-line p-3.5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-16 h-16 rounded-lg bg-sand border border-line overflow-hidden shrink-0 flex items-center justify-center text-[10px] text-[#7a6659] text-center px-1">
+                    <SafeImage
+                      src={currentPreviewSrc}
+                      alt="Pratinjau foto"
+                      className="w-full h-full object-cover"
+                      fallback={<span>{removeDbPhoto ? 'Akan dihapus' : 'No img'}</span>}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <label className={labelStyle}>Unggah Foto (Opsional)</label>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="w-full text-[12.5px] bg-paper"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setSelectedFile(f);
+                        if (f) setRemoveDbPhoto(false);
+                      }}
+                    />
+                    <span className="block text-[11.5px] text-[#7a6659]">
+                      JPG, PNG, atau WebP (maks 2 MB). Foto disimpan langsung di database dan tidak hilang saat harga diubah.
+                    </span>
+                  </div>
+                </div>
+
+                {editId && editingItem?.has_image && !selectedFile && (
+                  <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[#b42318] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={removeDbPhoto}
+                      onChange={(e) => setRemoveDbPhoto(e.target.checked)}
+                    />
+                    <span>Hapus foto unggahan database saat menyimpan</span>
+                  </label>
+                )}
+
+                <div className="flex flex-col gap-1 pt-2 border-t border-line/70">
+                  <label className={labelStyle}>Atau URL / Path Foto (Opsional)</label>
+                  <input
+                    type="text"
+                    className="w-full"
+                    value={form.image_url}
+                    onChange={(e) => ubahField('image_url', e.target.value)}
+                    placeholder="https://... atau /menu/nama-foto.jpg"
+                  />
+                  {editId && editingItem?.has_image && !removeDbPhoto && !selectedFile && (
+                    <span className="text-[11px] text-[#7a6659]">
+                      Selama foto unggahan database masih ada, foto itulah yang ditampilkan di katalog.
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="pt-1">
@@ -1536,7 +1942,8 @@ function Kelola({ user }) {
                 <button
                   type="button"
                   className="btn ghost"
-                  onClick={() => setModalOpen(false)}
+                  disabled={busy}
+                  onClick={tutupModal}
                 >
                   Batal
                 </button>
@@ -1549,7 +1956,6 @@ function Kelola({ user }) {
         </div>
       )}
 
-      {/* Konfirmasi Hapus Menu */}
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Hapus Permanen Menu?"
@@ -1569,95 +1975,168 @@ function Kelola({ user }) {
   );
 }
 
-//  HALAMAN GALERI FOTO PRODUK (BARISTA & OWNER)
+// HALAMAN GALERI FOTO PRODUK (BARISTA & OWNER)
 
 function FotoProdukPage() {
   const [menu, setMenu] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [note, setNote] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
-  const [deletePhotoTarget, setDeletePhotoTarget] = useState(null);
+  const [photoMode, setPhotoMode] = useState('upload');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [filePreview, setFilePreview] = useState('');
   const [urlInput, setUrlInput] = useState('');
-  const [previewError, setPreviewError] = useState(false);
+  const [modalErr, setModalErr] = useState('');
+  const [deletePhotoTarget, setDeletePhotoTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = () => api.get('/menu').then((r) => setMenu(r.data));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await api.get('/menu');
+      setMenu(Array.isArray(r.data) ? r.data : []);
+      setLoadErr('');
+    } catch (err) {
+      setLoadErr(errMsg(err));
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setFilePreview('');
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setFilePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
 
   const bukaModalFoto = (item) => {
     setEditingItem(item);
+    setPhotoMode(!item.has_image && item.image_url ? 'url' : 'upload');
+    setSelectedFile(null);
     setUrlInput(item.image_url || '');
-    setPreviewError(false);
+    setModalErr('');
     setNote(null);
   };
+
+  const tutupModalFoto = () => {
+    if (busy) return;
+    setEditingItem(null);
+    setSelectedFile(null);
+    setModalErr('');
+  };
+
+  const buatPayloadMenu = (item, newImageUrl) => ({
+    category_id: item.category_id,
+    name: item.name,
+    description: item.description || '',
+    price: item.price ?? null,
+    image_url: newImageUrl,
+    is_available: item.is_available,
+    taste_profile: item.taste_profile || null,
+    caffeine_level: item.caffeine_level || null,
+    temperature_type: item.temperature_type || null,
+  });
 
   const simpanFoto = async (e) => {
     e.preventDefault();
     if (!editingItem || busy) return;
+    setModalErr('');
     setBusy(true);
+
+    if (photoMode === 'upload') {
+      if (!selectedFile) {
+        setModalErr('Pilih berkas foto (JPG, PNG, atau WebP) terlebih dahulu.');
+        setBusy(false);
+        return;
+      }
+      try {
+        await uploadPhoto(editingItem.id, selectedFile);
+        setNote({
+          type: 'ok',
+          text: `Foto "${editingItem.name}" berhasil diunggah ke database.`,
+        });
+        setEditingItem(null);
+        setSelectedFile(null);
+        load();
+      } catch (err) {
+        setModalErr(errMsg(err));
+      }
+      setBusy(false);
+      return;
+    }
+
+    // Mode URL / Path
     const cleanUrl = urlInput.trim();
+    if (!cleanUrl) {
+      setModalErr('Masukkan URL atau path foto. Untuk melepas foto yang ada, gunakan tombol Hapus Foto.');
+      setBusy(false);
+      return;
+    }
 
     try {
+      // Simpan URL dulu; foto lama di DB baru dihapus setelah PUT berhasil
+      await api.put('/menu/' + editingItem.id, buatPayloadMenu(editingItem, cleanUrl));
+    } catch (err) {
+      setModalErr(errMsg(err));
+      setBusy(false);
+      return;
+    }
+
+    let warning = '';
+    if (editingItem.has_image) {
       try {
         await api.delete(`/menu/${editingItem.id}/image`);
-      } catch (err) {
-        if (err?.response?.status !== 404) throw err;
+      } catch (delErr) {
+        warning = `URL foto tersimpan, namun foto unggahan lama gagal dilepas: ${errMsg(delErr)}.`;
       }
-
-      await api.put('/menu/' + editingItem.id, {
-        category_id: editingItem.category_id,
-        name: editingItem.name,
-        description: editingItem.description || '',
-        price: editingItem.price ?? null,
-        image_url: cleanUrl,
-        is_available: editingItem.is_available,
-        taste_profile: editingItem.taste_profile || null,
-        caffeine_level: editingItem.caffeine_level || null,
-        temperature_type: editingItem.temperature_type || null,
-      });
-
-      setNote({
-        ok: cleanUrl
-          ? `Foto ${editingItem.name} berhasil diperbarui.`
-          : `Foto ${editingItem.name} dihapus.`,
-      });
-      setEditingItem(null);
-      load();
-    } catch (err) {
-      setNote({ err: errMsg(err) });
     }
+
+    setNote(
+      warning
+        ? { type: 'err', text: warning }
+        : { type: 'ok', text: `Foto "${editingItem.name}" berhasil diperbarui.` }
+    );
+    setEditingItem(null);
+    setSelectedFile(null);
     setBusy(false);
+    load();
   };
 
   const konfirmasiHapusFoto = async () => {
     if (!deletePhotoTarget || busy) return;
     setBusy(true);
+    const target = deletePhotoTarget;
+    let urlCleared = !target.image_url;
+
     try {
-      try {
-        await api.delete(`/menu/${deletePhotoTarget.id}/image`);
-      } catch (err) {
-        if (err?.response?.status !== 404) throw err;
+      if (target.image_url) {
+        await api.put('/menu/' + target.id, buatPayloadMenu(target, null));
+        urlCleared = true;
       }
-
-      await api.put('/menu/' + deletePhotoTarget.id, {
-        category_id: deletePhotoTarget.category_id,
-        name: deletePhotoTarget.name,
-        description: deletePhotoTarget.description || '',
-        price: deletePhotoTarget.price ?? null,
-        image_url: '',
-        is_available: deletePhotoTarget.is_available,
-        taste_profile: deletePhotoTarget.taste_profile || null,
-        caffeine_level: deletePhotoTarget.caffeine_level || null,
-        temperature_type: deletePhotoTarget.temperature_type || null,
-      });
-
-      setNote({ ok: `Foto ${deletePhotoTarget.name} berhasil dihapus.` });
+      if (target.has_image) {
+        await api.delete(`/menu/${target.id}/image`);
+      }
+      setNote({ type: 'ok', text: `Foto "${target.name}" berhasil dihapus.` });
       setDeletePhotoTarget(null);
       load();
     } catch (err) {
-      setNote({ err: errMsg(err) });
+      const prefix =
+        target.image_url && urlCleared
+          ? 'URL foto sudah dilepas, namun foto unggahan database gagal dihapus: '
+          : 'Gagal menghapus foto: ';
+      setNote({ type: 'err', text: prefix + errMsg(err) });
       setDeletePhotoTarget(null);
+      load();
     }
     setBusy(false);
   };
@@ -1671,14 +2150,27 @@ function FotoProdukPage() {
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
 
-  const trimmedPreview = urlInput.trim();
+  const modalPreviewSrc =
+    photoMode === 'upload'
+      ? filePreview || imgSrc(editingItem)
+      : urlInput.trim();
 
   return (
     <div className="space-y-5">
-      {note?.ok && <p className="msg ok m-0">{note.ok}</p>}
-      {note?.err && <p className="msg err m-0">{note.err}</p>}
+      {loadErr && (
+        <Notice
+          type="err"
+          action={
+            <button type="button" className="btn ghost small" onClick={load} disabled={loading}>
+              Coba Lagi
+            </button>
+          }
+        >
+          Gagal memuat daftar produk: {loadErr}
+        </Notice>
+      )}
+      {note && <Notice type={note.type}>{note.text}</Notice>}
 
-      {/* Filter Status Foto & Pencarian */}
       <div className="bg-paper border border-line rounded-2xl p-4 shadow-xs flex items-center justify-between gap-3 flex-wrap">
         <div className="chips">
           <button type="button" className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
@@ -1697,68 +2189,86 @@ function FotoProdukPage() {
         </div>
       </div>
 
-      {/* Grid Kartu Foto Produk */}
-      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-        {list.map((m) => {
-          const src = imgSrc(m);
-          return (
-            <div
-              key={m.id}
-              className="bg-paper border border-line rounded-2xl overflow-hidden shadow-xs flex flex-col"
-            >
-              <div className="aspect-square bg-sand flex items-center justify-center overflow-hidden">
-                {src ? (
-                  <img src={src} alt={m.name} className="w-full h-full object-cover" />
-                ) : (
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#8c7561]">
-                    Belum Ada Foto
-                  </span>
-                )}
-              </div>
-
-              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-cara">
-                    {m.category}
-                  </div>
-                  <div className="font-semibold text-ink text-[15px] truncate">{m.name}</div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    className="btn small flex-1 text-center"
-                    onClick={() => bukaModalFoto(m)}
-                  >
-                    {src ? 'Ubah Foto' : 'Tambah Foto'}
-                  </button>
+      {loading && !menu.length ? (
+        <div className="bg-paper border border-line rounded-2xl p-8 text-center text-[#7a6659] text-[13.5px]">
+          Memuat katalog foto produk…
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+          {list.map((m) => {
+            const src = imgSrc(m);
+            return (
+              <div
+                key={m.id}
+                className="bg-paper border border-line rounded-2xl overflow-hidden shadow-xs flex flex-col"
+              >
+                <div className="relative aspect-square bg-sand flex items-center justify-center overflow-hidden">
+                  <SafeImage
+                    src={src}
+                    alt={m.name}
+                    className="w-full h-full object-cover"
+                    fallback={
+                      <span className="text-[11px] font-bold uppercase tracking-widest text-[#8c7561]">
+                        Belum Ada Foto
+                      </span>
+                    }
+                  />
                   {src && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="btn ghost small"
-                      onClick={() => setDeletePhotoTarget(m)}
-                    >
-                      Hapus
-                    </button>
+                    <span className="absolute top-2.5 right-2.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#160f0c]/75 text-paper">
+                      {m.has_image ? 'Database' : 'URL'}
+                    </span>
                   )}
                 </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
 
-      {!list.length && (
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-cara">
+                      {m.category}
+                    </div>
+                    <div className="font-semibold text-ink text-[15px] truncate">{m.name}</div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn small flex-1 text-center"
+                      onClick={() => bukaModalFoto(m)}
+                    >
+                      {src ? 'Ubah Foto' : 'Tambah Foto'}
+                    </button>
+                    {src && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="btn ghost small"
+                        onClick={() => setDeletePhotoTarget(m)}
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!loading && !list.length && !loadErr && (
         <div className="bg-paper border border-line rounded-2xl p-8 text-center text-[#7a6659] text-[13.5px]">
           Tidak ada produk yang sesuai dengan filter atau pencarian saat ini.
         </div>
       )}
 
-      {/* Pop-up Tambah / Ubah Foto */}
       {editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#160f0c]/60 backdrop-blur-xs">
-          <div className="bg-paper border border-line rounded-2xl shadow-2xl max-w-md w-full p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#160f0c]/60 backdrop-blur-xs"
+          onClick={tutupModalFoto}
+        >
+          <div
+            className="bg-paper border border-line rounded-2xl shadow-2xl max-w-md w-full p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-line">
               <div className="min-w-0 pr-2">
                 <small className="section-kicker">{editingItem.category}</small>
@@ -1766,7 +2276,8 @@ function FotoProdukPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setEditingItem(null)}
+                disabled={busy}
+                onClick={tutupModalFoto}
                 className="w-8 h-8 p-0 flex items-center justify-center rounded-full bg-cream border border-line text-[#6b5a50] hover:text-esp hover:bg-sand transition-colors shrink-0"
                 aria-label="Tutup dialog"
               >
@@ -1774,55 +2285,116 @@ function FotoProdukPage() {
               </button>
             </div>
 
+            {modalErr && (
+              <Notice type="err" className="mb-4">
+                {modalErr}
+              </Notice>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-cream border border-line mb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoMode('upload');
+                  setModalErr('');
+                }}
+                className={`py-1.5 px-3 text-[12.5px] font-semibold rounded-lg border-transparent ${
+                  photoMode === 'upload'
+                    ? 'bg-esp text-cream'
+                    : 'bg-transparent text-esp hover:bg-sand'
+                }`}
+              >
+                Unggah Foto
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoMode('url');
+                  setModalErr('');
+                }}
+                className={`py-1.5 px-3 text-[12.5px] font-semibold rounded-lg border-transparent ${
+                  photoMode === 'url'
+                    ? 'bg-esp text-cream'
+                    : 'bg-transparent text-esp hover:bg-sand'
+                }`}
+              >
+                URL / Path
+              </button>
+            </div>
+
             <form onSubmit={simpanFoto} className="space-y-4">
               <div className="w-full h-44 rounded-xl bg-sand border border-line overflow-hidden flex items-center justify-center">
-                {trimmedPreview && !previewError ? (
-                  <img
-                    src={trimmedPreview}
-                    alt="Pratinjau foto"
-                    className="w-full h-full object-cover"
-                    onError={() => setPreviewError(true)}
-                  />
-                ) : (
-                  <span className="text-[12px] text-[#7a6659] px-4 text-center">
-                    {trimmedPreview && previewError
-                      ? 'Gambar tidak ditemukan. Pastikan diawali garis miring seperti /menu/…'
-                      : 'Pratinjau foto akan tampil di sini'}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#6b5a50]">
-                  URL / Path Foto
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  className="w-full"
-                  value={urlInput}
-                  onChange={(e) => {
-                    setUrlInput(e.target.value);
-                    setPreviewError(false);
-                  }}
-                  placeholder="/menu/kopi-susu.jpg"
+                <SafeImage
+                  src={modalPreviewSrc}
+                  alt="Pratinjau foto"
+                  className="w-full h-full object-cover"
+                  fallback={
+                    <span className="text-[12px] text-[#7a6659] px-4 text-center">
+                      {photoMode === 'url' && urlInput.trim()
+                        ? 'Gambar tidak ditemukan. Pastikan URL valid atau diawali /menu/…'
+                        : 'Pratinjau foto akan tampil di sini'}
+                    </span>
+                  }
                 />
               </div>
 
-              <p className="text-[12px] text-[#7a6659] m-0 leading-relaxed">
-                Simpan file gambar ke folder <code className="bg-cream px-1.5 py-0.5 rounded border border-line">public/menu/</code>, lalu masukkan alamatnya diawali garis miring seperti <code className="bg-cream px-1.5 py-0.5 rounded border border-line">/menu/kopi-susu.jpg</code>.
-              </p>
+              {photoMode === 'upload' ? (
+                <div className="flex flex-col gap-1.5">
+                  <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#6b5a50]">
+                    Pilih File Gambar *
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="w-full text-[13px]"
+                    onChange={(e) => {
+                      setSelectedFile(e.target.files?.[0] || null);
+                      setModalErr('');
+                    }}
+                  />
+                  <p className="text-[12px] text-[#7a6659] m-0 leading-relaxed">
+                    Format JPG, PNG, atau WebP (maks 2 MB). Foto dikecilkan otomatis dan disimpan langsung di database—bisa langsung dipakai dari laptop maupun kamera ponsel.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <label className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#6b5a50]">
+                    URL / Path Foto *
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    className="w-full"
+                    value={urlInput}
+                    onChange={(e) => {
+                      setUrlInput(e.target.value);
+                      setModalErr('');
+                    }}
+                    placeholder="https://... atau /menu/kopi-susu.jpg"
+                  />
+                  <p className="text-[12px] text-[#7a6659] m-0 leading-relaxed">
+                    Gunakan alamat URL gambar publik atau path file di folder <code className="bg-cream px-1.5 py-0.5 rounded border border-line">public/menu/</code>.
+                  </p>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-line">
                 <button
                   type="button"
                   className="btn ghost"
-                  onClick={() => setEditingItem(null)}
+                  disabled={busy}
+                  onClick={tutupModalFoto}
                 >
                   Batal
                 </button>
                 <button type="submit" className="btn" disabled={busy}>
-                  {busy ? 'Menyimpan…' : 'Simpan Foto'}
+                  {busy
+                    ? photoMode === 'upload'
+                      ? 'Mengunggah…'
+                      : 'Menyimpan…'
+                    : photoMode === 'upload'
+                    ? 'Unggah & Simpan'
+                    : 'Simpan URL'}
                 </button>
               </div>
             </form>
@@ -1830,7 +2402,6 @@ function FotoProdukPage() {
         </div>
       )}
 
-      {/* Konfirmasi Hapus Foto Produk */}
       <ConfirmModal
         open={Boolean(deletePhotoTarget)}
         title="Hapus Foto Produk?"
@@ -1854,24 +2425,58 @@ function FotoProdukPage() {
 
 function StafPage({ currentUser }) {
   const [us, setUs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
   const [f, setF] = useState({ name: '', email: '', password: '', role: 'kasir' });
+  const [busy, setBusy] = useState(false);
   const [deleteUserTarget, setDeleteUserTarget] = useState(null);
   const [deletingUser, setDeletingUser] = useState(false);
   const [note, setNote] = useState(null);
 
-  const load = () => api.get('/users').then((r) => setUs(r.data));
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await api.get('/users');
+      setUs(Array.isArray(r.data) ? r.data : []);
+      setLoadErr('');
+    } catch (x) {
+      setLoadErr(errMsg(x));
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const add = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setNote(null);
+
+    if (f.name.trim().length < 2) {
+      setNote({ type: 'err', text: 'Nama lengkap minimal 2 karakter.' });
+      return;
+    }
+    if (f.password.length < 8) {
+      setNote({ type: 'err', text: 'Kata sandi minimal 8 karakter.' });
+      return;
+    }
+
+    setBusy(true);
     try {
-      await api.post('/users', f);
-      setNote({ ok: `Akun staf "${f.name}" ditambahkan.` });
+      await api.post('/users', {
+        ...f,
+        name: f.name.trim(),
+        email: f.email.trim(),
+      });
+      setNote({ type: 'ok', text: `Akun staf "${f.name.trim()}" ditambahkan.` });
       setF({ name: '', email: '', password: '', role: 'kasir' });
       load();
     } catch (x) {
-      setNote({ err: errMsg(x) });
+      setNote({ type: 'err', text: errMsg(x) });
     }
+    setBusy(false);
   };
 
   const konfirmasiHapusStaf = async () => {
@@ -1879,11 +2484,11 @@ function StafPage({ currentUser }) {
     setDeletingUser(true);
     try {
       await api.delete('/users/' + deleteUserTarget.id);
-      setNote({ ok: `Akun ${deleteUserTarget.name} dihapus.` });
+      setNote({ type: 'ok', text: `Akun ${deleteUserTarget.name} dihapus.` });
       setDeleteUserTarget(null);
       load();
     } catch (x) {
-      setNote({ err: errMsg(x) });
+      setNote({ type: 'err', text: errMsg(x) });
       setDeleteUserTarget(null);
     }
     setDeletingUser(false);
@@ -1892,84 +2497,133 @@ function StafPage({ currentUser }) {
   const labelStyle = 'block text-[11.5px] font-semibold uppercase tracking-wider text-[#6b5a50]';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-      <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs">
-        <small className="section-kicker">TAMBAH PENGGUNA</small>
-        <h2 className="m-0 text-[19px] mb-4">Buat Akun Staf</h2>
+    <div className="space-y-4">
+      {loadErr && (
+        <Notice
+          type="err"
+          action={
+            <button type="button" className="btn ghost small" onClick={load} disabled={loading}>
+              Coba Lagi
+            </button>
+          }
+        >
+          Gagal memuat daftar akun staf: {loadErr}
+        </Notice>
+      )}
 
-        <form onSubmit={add} className="space-y-3.5">
-          <div className="flex flex-col gap-1">
-            <label className={labelStyle}>Nama Lengkap</label>
-            <input required className="w-full" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className={labelStyle}>Email Login</label>
-            <input type="email" required className="w-full" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className={labelStyle}>Kata Sandi</label>
-            <input type="password" required className="w-full" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className={labelStyle}>Jabatan / Peran</label>
-            <select className="w-full" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-              <option value="kasir">Kasir</option>
-              <option value="barista">Barista</option>
-              <option value="owner">Owner</option>
-            </select>
-          </div>
-          <button type="submit" className="btn w-full mt-2">
-            + Tambah Akun
-          </button>
-        </form>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs">
+          <small className="section-kicker">TAMBAH PENGGUNA</small>
+          <h2 className="m-0 text-[19px] mb-4">Buat Akun Staf</h2>
 
-        {note?.ok && <p className="msg ok mt-4 mb-0 text-[13px]">{note.ok}</p>}
-        {note?.err && <p className="msg err mt-4 mb-0 text-[13px]">{note.err}</p>}
-      </div>
+          <form onSubmit={add} className="space-y-3.5">
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle}>Nama Lengkap</label>
+              <input
+                required
+                minLength={2}
+                className="w-full"
+                value={f.name}
+                onChange={(e) => setF({ ...f, name: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle}>Email Login</label>
+              <input
+                type="email"
+                required
+                className="w-full"
+                value={f.email}
+                onChange={(e) => setF({ ...f, email: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle}>Kata Sandi</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder="Minimal 8 karakter"
+                className="w-full"
+                value={f.password}
+                onChange={(e) => setF({ ...f, password: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={labelStyle}>Jabatan / Peran</label>
+              <select className="w-full" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
+                <option value="kasir">Kasir</option>
+                <option value="barista">Barista</option>
+                <option value="owner">Owner</option>
+              </select>
+            </div>
+            <button type="submit" className="btn w-full mt-2" disabled={busy}>
+              {busy ? 'Menambahkan…' : '+ Tambah Akun'}
+            </button>
+          </form>
 
-      <div className="lg:col-span-2 bg-paper border border-line rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-          <h2 className="m-0 text-[18px]">Daftar Tim Terdaftar</h2>
-          <span className="text-[12.5px] text-[#7a6659]">{us.length} akun</span>
+          {note && (
+            <Notice type={note.type} className="mt-4">
+              {note.text}
+            </Notice>
+          )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="bg-cream/80 border-b border-line text-[11px] font-bold uppercase tracking-wider text-[#6b5a50]">
-                <th className="py-3 px-4">Nama</th>
-                <th className="py-3 px-4">Email</th>
-                <th className="py-3 px-4">Peran</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line text-[14px]">
-              {us.map((u) => (
-                <tr key={u.id} className="hover:bg-cream/40">
-                  <td className="py-3 px-4 font-semibold text-ink whitespace-nowrap">{u.name}</td>
-                  <td className="py-3 px-4 text-[#6b5a50]">{u.email}</td>
-                  <td className="py-3 px-4">
-                    <span className="uppercase text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-cara/15 text-esp">
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    {u.email === currentUser?.email ? (
-                      <span className="text-[12px] text-[#8c7561] italic">Akun aktif</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn ghost py-1 px-3 text-[12.5px]"
-                        onClick={() => setDeleteUserTarget(u)}
-                      >
-                        Hapus
-                      </button>
-                    )}
-                  </td>
+        <div className="lg:col-span-2 bg-paper border border-line rounded-2xl shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+            <h2 className="m-0 text-[18px]">Daftar Tim Terdaftar</h2>
+            <span className="text-[12.5px] text-[#7a6659]">{us.length} akun</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-cream/80 border-b border-line text-[11px] font-bold uppercase tracking-wider text-[#6b5a50]">
+                  <th className="py-3 px-4">Nama</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4">Peran</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-line text-[14px]">
+                {us.map((u) => {
+                  const isSelf =
+                    (currentUser?.id != null && u.id === currentUser.id) ||
+                    (Boolean(currentUser?.email) && u.email === currentUser.email);
+                  return (
+                    <tr key={u.id} className="hover:bg-cream/40">
+                      <td className="py-3 px-4 font-semibold text-ink whitespace-nowrap">{u.name}</td>
+                      <td className="py-3 px-4 text-[#6b5a50]">{u.email}</td>
+                      <td className="py-3 px-4">
+                        <span className="uppercase text-[11px] font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-cara/15 text-esp">
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {isSelf ? (
+                          <span className="text-[12px] text-[#8c7561] italic">Akun aktif</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn ghost py-1 px-3 text-[12.5px]"
+                            onClick={() => setDeleteUserTarget(u)}
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {loading && !us.length && (
+            <div className="p-8 text-center text-[#7a6659] text-[13.5px]">
+              Memuat daftar staf…
+            </div>
+          )}
         </div>
       </div>
 
@@ -1994,7 +2648,7 @@ function StafPage({ currentUser }) {
 
 // HALAMAN LOGIN STAF
 
-function LoginPage({ user, onLogin }) {
+function LoginPage({ user, onLogin, sessionNotice, onClearSessionNotice }) {
   const [cred, setCred] = useState({ email: '', password: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -2003,18 +2657,28 @@ function LoginPage({ user, onLogin }) {
 
   if (user) {
     const defaultDest = user.role === 'kasir' ? '/kasir' : '/dashboard';
-    return <Navigate to={location.state?.from || defaultDest} replace />;
+    const from =
+      typeof location.state?.from === 'string' && location.state.from.startsWith('/')
+        ? location.state.from
+        : defaultDest;
+    return <Navigate to={from} replace />;
   }
 
   const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setErr('');
+    onClearSessionNotice?.();
     try {
       const r = (await api.post('/auth/login', cred)).data;
       onLogin(r);
       const defaultDest = r.user.role === 'kasir' ? '/kasir' : '/dashboard';
-      navigate(location.state?.from || defaultDest, { replace: true });
+      const from =
+        typeof location.state?.from === 'string' && location.state.from.startsWith('/')
+          ? location.state.from
+          : defaultDest;
+      navigate(from, { replace: true });
     } catch (x) {
       setErr(errMsg(x));
     }
@@ -2029,6 +2693,12 @@ function LoginPage({ user, onLogin }) {
         <p className="text-[13.5px] text-[#6b5a50] mt-1">
           Khusus untuk <strong>Kasir</strong>, <strong>Barista</strong>, dan <strong>Owner</strong> Coffee Stand.
         </p>
+
+        {sessionNotice && (
+          <Notice type="warn" className="mt-3">
+            {sessionNotice}
+          </Notice>
+        )}
 
         <form className="form col" onSubmit={submit}>
           <label>
@@ -2056,7 +2726,7 @@ function LoginPage({ user, onLogin }) {
           </button>
         </form>
 
-        {err && <p className="msg err">{err}</p>}
+        {err && <Notice type="err" className="mb-3">{err}</Notice>}
 
         <p className="text-[12.5px] text-[#7a6659] mb-0 pt-3 border-t border-line">
           Pelanggan tidak perlu login untuk melihat menu atau mencatat pesanan sebelum ke toko.
@@ -2069,22 +2739,54 @@ function LoginPage({ user, onLogin }) {
 // HALAMAN CATATAN PESANAN PELANGGAN
 
 function KeranjangPelanggan({ cart, setCart, add }) {
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const totalItem = cart.reduce((a, b) => a + b.qty, 0);
   const totalHarga = cart.reduce((a, b) => a + b.qty * (b.price || 0), 0);
 
-  const salinPesanan = () => {
-    const baris = cart.map((c) => `- ${c.qty}x ${c.name} (${rupiah(c.qty * c.price)})`);
+  const setStatusTemp = (status) => {
+    setCopyStatus(status);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopyStatus(''), 2500);
+  };
+
+  const salinPesanan = async () => {
+    const baris = cart.map((c) => `- ${c.qty}x ${c.name} (${rupiah(c.qty * (c.price || 0))})`);
     const teks = [
       'Catatan Pesanan Coffee Stand:',
       ...baris,
       `Estimasi Total: ${rupiah(totalHarga)}`,
     ].join('\n');
 
-    navigator.clipboard?.writeText(teks);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(teks);
+        setStatusTemp('ok');
+        return;
+      }
+      throw new Error('Clipboard API tidak tersedia');
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = teks;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        setStatusTemp(ok ? 'ok' : 'err');
+      } catch {
+        setStatusTemp('err');
+      }
+    }
   };
 
   return (
@@ -2157,12 +2859,18 @@ function KeranjangPelanggan({ cart, setCart, add }) {
                     </div>
 
                     <b className="min-w-[96px] text-right text-esp text-[15px]">
-                      {rupiah(c.qty * c.price)}
+                      {rupiah(c.qty * (c.price || 0))}
                     </b>
                   </div>
                 </div>
               ))}
             </div>
+
+            {copyStatus === 'err' && (
+              <Notice type="err" className="mt-4">
+                Browser tidak mengizinkan penyalinan otomatis. Tunjukkan layar ini langsung ke barista.
+              </Notice>
+            )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-5 mt-2 border-t border-line">
               <div>
@@ -2175,10 +2883,18 @@ function KeranjangPelanggan({ cart, setCart, add }) {
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">
-                <button type="button" className="btn ghost flex-1 sm:flex-initial justify-center" onClick={salinPesanan}>
-                  {copied ? 'Tersalin!' : 'Salin Daftar'}
+                <button
+                  type="button"
+                  className="btn ghost flex-1 sm:flex-initial justify-center"
+                  onClick={salinPesanan}
+                >
+                  {copyStatus === 'ok' ? 'Tersalin!' : 'Salin Daftar'}
                 </button>
-                <button type="button" className="btn flex-1 sm:flex-initial justify-center" onClick={() => setCart([])}>
+                <button
+                  type="button"
+                  className="btn flex-1 sm:flex-initial justify-center"
+                  onClick={() => setCart([])}
+                >
                   Selesai &amp; Hapus
                 </button>
               </div>
@@ -2198,9 +2914,13 @@ function Card({ m, add, readOnly = false }) {
   return (
     <article className="card shadow-xs hover:shadow-md transition-shadow flex flex-col">
       <div className="ph">
-        {imgSrc(m) ? <img src={imgSrc(m)} alt={m.name} loading="lazy" /> : <span>{m.category}</span>}
+        <SafeImage
+          src={imgSrc(m)}
+          alt={m.name}
+          fallback={<span>{m.category || 'Menu'}</span>}
+        />
       </div>
-      <small>{m.category}</small>
+      {m.category && <small>{m.category}</small>}
       <h3 className="text-[17px] font-bold text-esp leading-snug">{m.name}</h3>
       {m.description && <p>{m.description}</p>}
       {m.explanation && <p className="why">{m.explanation}</p>}
@@ -2214,7 +2934,7 @@ function Card({ m, add, readOnly = false }) {
         </div>
       ) : (
         <button disabled={off} onClick={() => add(m)}>
-          {off ? 'Belum tersedia' : `Tambah · ${rupiah(m.price)}`}
+          {off ? 'Belum tersedia' : rupiah(m.price)}
         </button>
       )}
 
@@ -2229,13 +2949,16 @@ function SignatureCard({ m, add, readOnly = false }) {
   return (
     <article className="bg-paper border border-line rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-cara/60 transition-all flex flex-col min-[460px]:flex-row">
       <div className="h-44 min-[460px]:h-auto min-[460px]:w-36 sm:w-44 bg-sand shrink-0 overflow-hidden flex items-center justify-center">
-        {imgSrc(m) ? (
-          <img src={imgSrc(m)} alt={m.name} loading="lazy" className="w-full h-full object-cover" />
-        ) : (
-          <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8c7561] px-3 text-center">
-            {m.category}
-          </span>
-        )}
+        <SafeImage
+          src={imgSrc(m)}
+          alt={m.name}
+          className="w-full h-full object-cover"
+          fallback={
+            <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8c7561] px-3 text-center">
+              {m.category}
+            </span>
+          }
+        />
       </div>
 
       <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
@@ -2315,51 +3038,75 @@ function SearchInput({ value, onChange, placeholder = 'Cari minuman…' }) {
   );
 }
 
+function PreferenceSelect({ label, value, onChange, opts }) {
+  return (
+    <label className="flex flex-col gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-[#6b5a50]">
+      {label}
+      <select className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        {opts.map(([v, l]) => (
+          <option key={v} value={v}>{l}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function useMenu() {
   const [menu, setMenu] = useState(null);
   const [err, setErr] = useState('');
 
-  useEffect(() => {
-    api.get('/menu')
-      .then((r) => setMenu(r.data))
+  const reload = useCallback(() => {
+    setErr('');
+    setMenu(null);
+    api
+      .get('/menu')
+      .then((r) => setMenu(Array.isArray(r.data) ? r.data : []))
       .catch((e) => setErr(errMsg(e)));
   }, []);
 
-  return { menu, err };
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  return { menu, err, reload };
 }
 
-// Tipografi judul section yang seragam untuk seluruh halaman depan
-const sectionHeadingStyle = {
-  fontSize: 'clamp(1.625rem, 3vw, 2.125rem)',
-  lineHeight: 1.18,
-  letterSpacing: '-0.015em',
-};
-
 function Home({ add, readOnly = false }) {
-  const { menu, err } = useMenu();
+  const { menu, err, reload } = useMenu();
   const [cat, setCat] = useState('Semua');
   const [q, setQ] = useState('');
   const [cs, setCs] = useState([]);
   const location = useLocation();
 
   useEffect(() => {
-    api.get('/categories').then((r) => setCs(r.data.map((c) => c.name))).catch(() => {});
+    api
+      .get('/categories')
+      .then((r) => {
+        if (Array.isArray(r.data)) setCs(r.data.map((c) => c.name));
+      })
+      .catch(() => {
+        // Fallback kategori akan diambil dari daftar menu jika /categories gagal
+      });
   }, []);
 
   useEffect(() => {
     if (location.hash === '#menu') {
-      setTimeout(() => {
+      const t = setTimeout(() => {
         document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
+      return () => clearTimeout(t);
     }
   }, [location]);
 
-  // Batasi pratinjau Our Signature di Beranda maksimal 4 item agar halaman tetap rapi meski ada puluhan/ratusan signature
-  const sig = menu?.filter((m) => m.category === 'Our Signature') || [];
+  const fallbackCats = Array.isArray(menu)
+    ? [...new Set(menu.map((m) => m.category).filter(Boolean))]
+    : [];
+  const cats = ['Semua', ...(cs.length ? cs : fallbackCats)];
+
+  const sig = Array.isArray(menu) ? menu.filter((m) => m.category === 'Our Signature') : [];
   const sigPreview = sig.slice(0, 4);
 
-  const cats = ['Semua', ...cs];
-  const filteredList = menu
+  const filteredList = Array.isArray(menu)
     ? menu.filter(
         (m) => (cat === 'Semua' || m.category === cat) && m.name.toLowerCase().includes(q.toLowerCase())
       )
@@ -2419,7 +3166,6 @@ function Home({ add, readOnly = false }) {
         </div>
       </section>
 
-      {/* BAGIAN OUR SIGNATURE */}
       <section className="sig-section">
         <div className="wrap">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
@@ -2439,8 +3185,19 @@ function Home({ add, readOnly = false }) {
             )}
           </div>
 
-          {!menu ? (
-            <p className="text-[#7a6659]">Memuat racikan signature…</p>
+          {err ? (
+            <Notice
+              type="err"
+              action={
+                <button type="button" className="btn ghost small" onClick={reload}>
+                  Coba Lagi
+                </button>
+              }
+            >
+              Gagal memuat menu signature. {err}
+            </Notice>
+          ) : !menu ? (
+            <p className="text-[#7a6659]">Memuat menu signature…</p>
           ) : sigPreview.length > 0 ? (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
@@ -2467,7 +3224,6 @@ function Home({ add, readOnly = false }) {
         </div>
       </section>
 
-      {/* BAGIAN MENU KAMI */}
       <section id="menu" className="wrap menu-section">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
           <div>
@@ -2495,7 +3251,19 @@ function Home({ add, readOnly = false }) {
           <CategoryScroller categories={cats} active={cat} onSelect={setCat} />
         </div>
 
-        {err && <p className="msg err">{err}</p>}
+        {err && (
+          <Notice
+            type="err"
+            className="mb-4"
+            action={
+              <button type="button" className="btn ghost small" onClick={reload}>
+                Coba Lagi
+              </button>
+            }
+          >
+            {err}
+          </Notice>
+        )}
         {!menu && !err && <p>Memuat menu…</p>}
 
         {menu && (
@@ -2525,7 +3293,6 @@ function Home({ add, readOnly = false }) {
         )}
       </section>
 
-      {/* BAGIAN LOKASI KEDAI */}
       <section className="info-band">
         <div className="wrap flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
@@ -2595,18 +3362,28 @@ function Home({ add, readOnly = false }) {
 }
 
 function MenuPage({ add, readOnly = false }) {
-  const { menu, err } = useMenu();
+  const { menu, err, reload } = useMenu();
   const location = useLocation();
   const [cat, setCat] = useState(location.state?.initialCat || 'Semua');
   const [q, setQ] = useState(location.state?.initialQuery || '');
   const [cs, setCs] = useState([]);
 
   useEffect(() => {
-    api.get('/categories').then((r) => setCs(r.data.map((c) => c.name))).catch(() => {});
+    api
+      .get('/categories')
+      .then((r) => {
+        if (Array.isArray(r.data)) setCs(r.data.map((c) => c.name));
+      })
+      .catch(() => {
+        // Fallback kategori akan diambil dari daftar menu jika /categories gagal
+      });
   }, []);
 
-  const cats = ['Semua', ...cs];
-  const list = menu
+  const fallbackCats = Array.isArray(menu)
+    ? [...new Set(menu.map((m) => m.category).filter(Boolean))]
+    : [];
+  const cats = ['Semua', ...(cs.length ? cs : fallbackCats)];
+  const list = Array.isArray(menu)
     ? menu.filter(
         (m) => (cat === 'Semua' || m.category === cat) && m.name.toLowerCase().includes(q.toLowerCase())
       )
@@ -2639,7 +3416,19 @@ function MenuPage({ add, readOnly = false }) {
         <CategoryScroller categories={cats} active={cat} onSelect={setCat} />
       </div>
 
-      {err && <p className="msg err">{err}</p>}
+      {err && (
+        <Notice
+          type="err"
+          className="mb-4"
+          action={
+            <button type="button" className="btn ghost small" onClick={reload}>
+              Coba Lagi
+            </button>
+          }
+        >
+          {err}
+        </Notice>
+      )}
       {!menu && !err && <p>Memuat seluruh menu…</p>}
 
       {menu && (
@@ -2679,28 +3468,22 @@ function Reco({ add, readOnly = false }) {
   const [busy, setBusy] = useState(false);
 
   const go = async () => {
+    if (busy) return;
     setBusy(true);
     setErr('');
     try {
-      const response = await api.post('/recommendations', f);
-      setRes(response.data.results);
+      const response = await api.post('/recommendations', f, { timeout: 65000 });
+      const items = response?.data?.results;
+      if (!Array.isArray(items)) {
+        throw new Error('Format hasil rekomendasi tidak sesuai.');
+      }
+      setRes(items);
     } catch (e) {
       setErr(errMsg(e));
       setRes(null);
     }
     setBusy(false);
   };
-
-  const Sel = ({ k, opts }) => (
-    <label className="flex flex-col gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-[#6b5a50]">
-      {k === 'taste' ? 'Rasa' : k === 'caffeine' ? 'Kafein' : 'Suhu'}
-      <select className="w-full" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}>
-        {opts.map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
-  );
 
   return (
     <section className="wrap">
@@ -2714,21 +3497,62 @@ function Reco({ add, readOnly = false }) {
       </div>
 
       <div className="bg-paper border border-line rounded-2xl p-5 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end mb-6">
-        <Sel k="taste" opts={[['sweet', 'Manis'], ['balanced', 'Seimbang'], ['bitter', 'Pahit'], ['sour', 'Asam']]} />
-        <Sel k="caffeine" opts={[['low', 'Rendah'], ['medium', 'Sedang'], ['high', 'Tinggi']]} />
-        <Sel k="temperature" opts={[['hot', 'Panas'], ['cold', 'Dingin'], ['iced', 'Es']]} />
+        <PreferenceSelect
+          label="Rasa"
+          value={f.taste}
+          onChange={(v) => setF((prev) => ({ ...prev, taste: v }))}
+          opts={[
+            ['sweet', 'Manis'],
+            ['balanced', 'Seimbang'],
+            ['bitter', 'Pahit'],
+            ['sour', 'Asam'],
+          ]}
+        />
+        <PreferenceSelect
+          label="Kafein"
+          value={f.caffeine}
+          onChange={(v) => setF((prev) => ({ ...prev, caffeine: v }))}
+          opts={[
+            ['low', 'Rendah'],
+            ['medium', 'Sedang'],
+            ['high', 'Tinggi'],
+          ]}
+        />
+        <PreferenceSelect
+          label="Suhu"
+          value={f.temperature}
+          onChange={(v) => setF((prev) => ({ ...prev, temperature: v }))}
+          opts={[
+            ['hot', 'Panas'],
+            ['iced', 'Es / Dingin'],
+          ]}
+        />
         <button className="btn w-full justify-center py-2.5" onClick={go} disabled={busy}>
           {busy ? 'Mencari…' : 'Temukan Minuman'}
         </button>
       </div>
 
-      {err && <p className="msg err">{err}</p>}
-      {res && (
+      {busy && (
+        <Notice type="info" className="mb-4">
+          Sedang mencari rekomendasi terbaik untukmu...
+        </Notice>
+      )}
+      {err && (
+        <Notice type="err" className="mb-4">
+          {err}
+        </Notice>
+      )}
+      {res && res.length > 0 && (
         <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {res.map((m) => (
             <Card key={m.id} m={m} add={add} readOnly={readOnly} />
           ))}
         </div>
+      )}
+      {res && res.length === 0 && !err && (
+        <Notice type="info">
+          Belum ada menu yang cocok dengan kombinasi preferensi tersebut. Coba ubah pilihan rasa, kafein, atau suhu.
+        </Notice>
       )}
     </section>
   );
@@ -2743,17 +3567,18 @@ function Panduan({ isAdmin = false }) {
     ]],
     ['Kasir', [
       'Masuk lewat tombol Masuk di halaman depan menggunakan akun Kasir dari owner.',
-      'Buka menu Kasir POS di sidebar kiri, tekan menu untuk menambah ke pesanan aktif, lalu atur jumlah dengan tombol − dan +.',
+      'Buka menu Kasir POS di sidebar kiri, tekan menu untuk menambah ke pesanan aktif, atur jumlah dengan tombol − dan +, lalu pilih metode pembayaran (Tunai, QRIS, atau Transfer).',
       'Periksa total, lalu tekan Simpan Transaksi. Tunggu pesan hijau "tersimpan".',
       'Ringkasan pendapatan, produk terlaris, dan jam ramai bisa dilihat kapan saja di menu Dashboard.',
     ]],
     ['Barista dan owner', [
       'Login menggunakan akun Barista atau Owner, lalu buka menu Kelola Menu di sidebar kiri untuk menambah, mengubah, atau menonaktifkan minuman dan harga.',
-      'Taruh file gambar di folder public/menu/, lalu masukkan alamat fotonya (/menu/nama-file.jpg) lewat form Kelola Menu atau menu Foto Produk di sidebar.',
+      'Untuk menambahkan atau mengganti foto, buka menu Foto Produk (atau langsung dari form Kelola Menu), pilih tab Unggah Foto, lalu pilih gambar JPG, PNG, atau WebP (maks 2 MB). Foto dikecilkan otomatis dan disimpan langsung di database—bisa juga memakai tab URL / Path bila diperlukan.',
       'Hanya owner yang memiliki akses ke menu Akun Staf dan tombol hapus menu.',
     ]],
     ['Jika ada masalah', [
-      'Pesan merah berarti aksi gagal; baca pesannya dan coba lagi.',
+      'Pesan merah berarti aksi gagal; baca pesannya lalu coba lagi atau tekan tombol Coba Lagi bila tersedia.',
+      'Jika sesi login berakhir otomatis, cukup masuk kembali lewat halaman Login.',
       'Rekomendasi tidak tersedia? Menu dan kasir tetap bisa dipakai.',
       'Layanan gratis bisa lambat saat pertama dibuka; tunggu sekitar satu menit.',
     ]],
@@ -2781,22 +3606,51 @@ function Panduan({ isAdmin = false }) {
   );
 }
 
-//  KOMPONEN UTAMA APLIKASI & PENGATUR RUTE
+// HALAMAN 404
+
+function NotFoundPage({ isStaff = false }) {
+  return (
+    <section className="wrap max-w-[560px] text-center py-12">
+      <small className="section-kicker">HALAMAN TIDAK DITEMUKAN</small>
+      <h1 className="mt-1 mb-2 font-bold text-esp" style={sectionHeadingStyle}>
+        404 — Alamat Tidak Ada
+      </h1>
+      <p className="text-[#6b5a50] mt-0 mb-6">
+        Halaman yang kamu buka tidak ditemukan atau sudah dipindahkan.
+      </p>
+      <div className="flex justify-center gap-3 flex-wrap">
+        <Link to={isStaff ? '/dashboard' : '/'} className="btn pill">
+          {isStaff ? 'Kembali ke Dashboard' : 'Kembali ke Beranda'}
+        </Link>
+        {!isStaff && (
+          <Link to="/menu" className="btn ghost pill">
+            Lihat Menu
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// KOMPONEN UTAMA APLIKASI & PENGATUR RUTE
 
 function App() {
-  const [user, setUser] = useState(() =>
-    JSON.parse(localStorage.getItem('cs_user') || 'null')
-  );
+  const [user, setUser] = useState(() => {
+    const u = safeLoadJson('cs_user', null);
+    return u && typeof u === 'object' ? u : null;
+  });
 
-  const [customerCart, setCustomerCart] = useState(() =>
-    JSON.parse(localStorage.getItem('cs_customer_cart') || '[]')
-  );
+  const [customerCart, setCustomerCart] = useState(() => {
+    const c = safeLoadJson('cs_customer_cart', []);
+    return Array.isArray(c) ? c : [];
+  });
 
   const [posCart, setPosCart] = useState([]);
   const [toast, setToast] = useState(null);
+  const [sessionNotice, setSessionNotice] = useState('');
 
   useEffect(() => {
-    localStorage.setItem('cs_customer_cart', JSON.stringify(customerCart));
+    safeSetItem('cs_customer_cart', JSON.stringify(customerCart));
   }, [customerCart]);
 
   useEffect(() => {
@@ -2805,18 +3659,30 @@ function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setPosCart([]);
+      setSessionNotice('Sesi login kamu telah berakhir. Silakan masuk kembali.');
+    };
+    window.addEventListener('cs:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('cs:unauthorized', onUnauthorized);
+  }, []);
+
   const handleLogin = (data) => {
-    localStorage.setItem('cs_token', data.token);
-    localStorage.setItem('cs_user', JSON.stringify(data.user));
+    safeSetItem('cs_token', data.token);
+    safeSetItem('cs_user', JSON.stringify(data.user));
     setUser(data.user);
     setPosCart([]);
+    setSessionNotice('');
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('cs_token');
-    localStorage.removeItem('cs_user');
+    safeRemoveItem('cs_token');
+    safeRemoveItem('cs_user');
     setUser(null);
     setPosCart([]);
+    setSessionNotice('');
   };
 
   const addCustomerItem = (m) => {
@@ -2880,7 +3746,16 @@ function App() {
         />
         <Route
           path="/login"
-          element={wrapPublic(<LoginPage user={user} onLogin={handleLogin} />)}
+          element={
+            wrapPublic(
+              <LoginPage
+                user={user}
+                onLogin={handleLogin}
+                sessionNotice={sessionNotice}
+                onClearSessionNotice={() => setSessionNotice('')}
+              />
+            )
+          }
         />
 
         <Route
@@ -2927,6 +3802,11 @@ function App() {
               {wrapAdmin(<StafPage currentUser={user} />)}
             </ProtectedRoute>
           }
+        />
+
+        <Route
+          path="*"
+          element={isStaff ? wrapAdmin(<NotFoundPage isStaff />) : wrapPublic(<NotFoundPage />)}
         />
       </Routes>
     </BrowserRouter>
