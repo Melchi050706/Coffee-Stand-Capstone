@@ -1,24 +1,6 @@
 @import "tailwindcss";
 
-/* Warna tema */
-:root {
-  --cream: #f6f1e7;
-  --sand: #ede3d2;
-  --paper: #fbf8f2;
-  --esp: #3a2420;
-  --cara: #b0793f;
-  --line: #e3d9c8;
-  --ink: #2a1a17;
-
-  --hero-bg: #0e0a08;
-  --hero-accent: #c97a36;
-  --hero-hover: #df8b43;
-
-  --sig-bg: #faf7f2;
-  --sig-card: #ffffff;
-}
-
-/* Daftarkan warna dan font proyek agar bisa dipanggil lewat class Tailwind */
+/* Daftarkan warna dan font proyek sebagai satu sumber tema untuk Tailwind & CSS */
 @theme {
   --color-cream: #f6f1e7;
   --color-sand: #ede3d2;
@@ -31,13 +13,27 @@
   --color-hero-accent: #c97a36;
   --color-hero-hover: #df8b43;
   --color-sig-bg: #faf7f2;
-  --color-sig-card: #ffffff;
 
   --font-sans: 'Plus Jakarta Sans', sans-serif;
   --font-serif: 'Playfair Display', serif;
 }
 
-/* Dasar (menjaga ukuran judul, paragraf, dan daftar agar tidak di-reset Tailwind) */
+/* Alias variabel pendek agar kompatibel dengan CSS di bawah */
+:root {
+  --cream: var(--color-cream);
+  --sand: var(--color-sand);
+  --paper: var(--color-paper);
+  --esp: var(--color-esp);
+  --cara: var(--color-cara);
+  --line: var(--color-line);
+  --ink: var(--color-ink);
+  --hero-bg: var(--color-hero-bg);
+  --hero-accent: var(--color-hero-accent);
+  --hero-hover: var(--color-hero-hover);
+  --sig-bg: var(--color-sig-bg);
+}
+
+/* Dasar (di layer base agar selalu bisa ditimpa komponen maupun utility Tailwind) */
 @layer base {
   * {
     box-sizing: border-box;
@@ -51,13 +47,13 @@
     margin: 0;
     background-color: var(--cream);
     color: var(--ink);
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.6;
   }
 
   h1, h2, h3 {
-    font-family: 'Playfair Display', serif;
+    font-family: var(--font-serif);
     font-weight: 700;
     margin-top: 0.2em;
     margin-bottom: 0.2em;
@@ -89,11 +85,44 @@
     color: inherit;
     text-decoration: none;
   }
+
+  button {
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    border: 1px solid var(--esp);
+    background-color: var(--esp);
+    color: var(--cream);
+    padding: 9px 18px;
+    border-radius: 6px;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+
+  /* Hover default hanya berlaku untuk tombol yang tidak memakai utility bg-* Tailwind */
+  button:not([class*="bg-"]):hover:not(:disabled) {
+    background-color: var(--cara);
+    border-color: var(--cara);
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    background-color: var(--paper);
+    color: var(--ink);
+    border-radius: 6px;
+  }
 }
 
-/* Komponen bawaan proyek (berada di layer components agar mudah dipadukan dengan class Tailwind) */
+/* Komponen kustom proyek (di layer components agar aman dipadukan dengan utility Tailwind) */
 @layer components {
-
   .app-shell {
     min-height: 100vh;
     display: flex;
@@ -103,6 +132,7 @@
   .app-shell main {
     flex: 1;
   }
+
   /* Navbar */
   .nav {
     position: fixed;
@@ -269,6 +299,11 @@
     border: 1px solid rgba(246, 241, 231, 0.16);
   }
 
+  .nav .nav-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-color: var(--hero-accent);
+  }
+
   .nav .nav-toggle span {
     display: block;
     width: 17px;
@@ -281,9 +316,11 @@
   .nav .nav-toggle.open span:nth-child(1) {
     transform: translateY(6.5px) rotate(45deg);
   }
+
   .nav .nav-toggle.open span:nth-child(2) {
     opacity: 0;
   }
+
   .nav .nav-toggle.open span:nth-child(3) {
     transform: translateY(-6.5px) rotate(-45deg);
   }
@@ -319,7 +356,6 @@
     display: block;
   }
 
-  /* Layer kaca pelindung gelap merata */
   .hero-bg::after {
     content: '';
     position: absolute;
@@ -393,7 +429,7 @@
     box-shadow: 0 6px 20px rgba(201, 122, 54, 0.28);
   }
 
-  .hero .btn.pill:hover {
+  .hero .btn.pill:hover:not(:disabled) {
     background-color: var(--hero-hover);
     border-color: var(--hero-hover);
   }
@@ -407,7 +443,8 @@
     color: var(--cream);
   }
 
-  .hero .btn.ghost.pill:hover {
+  .hero .btn.ghost.pill:hover:not(:disabled) {
+    background-color: rgba(14, 10, 8, 0.65);
     border-color: var(--hero-accent);
     color: var(--hero-accent);
   }
@@ -442,129 +479,6 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .section-head {
-    margin-bottom: 22px;
-  }
-
-  .section-head h2 {
-    font-size: 30px;
-    margin: 0;
-  }
-
-  .sig-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-    gap: 22px;
-  }
-
-  .sig-card {
-    display: grid;
-    grid-template-columns: 156px 1fr;
-    background-color: var(--sig-card);
-    border: 1px solid #e7ddd0;
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 6px 20px rgba(58, 36, 32, 0.05);
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-  }
-
-  .sig-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--cara);
-    box-shadow: 0 12px 28px rgba(58, 36, 32, 0.1);
-  }
-
-  .sig-ph {
-    background-color: #efe7da;
-    min-height: 156px;
-  }
-
-  .sig-ph img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .sig-ph-empty {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-    text-align: center;
-    background-color: #efe7da;
-    color: #8c7561;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  .sig-body {
-    padding: 18px 22px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-  }
-
-  .sig-tag {
-    align-self: flex-start;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background-color: rgba(176, 121, 63, 0.12);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    color: #9b632c;
-    text-transform: uppercase;
-  }
-
-  .sig-body h3 {
-    font-size: 22px;
-    color: var(--ink);
-    margin: 2px 0;
-  }
-
-  .sig-body p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: #6b5a50;
-  }
-
-  .sig-foot {
-    margin-top: auto;
-    padding-top: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .sig-price {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--esp);
-  }
-
-  .sig-foot button {
-    background-color: var(--cara);
-    border-color: var(--cara);
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
-    padding: 7px 16px;
-    border-radius: 999px;
-  }
-
-  .sig-foot button:hover:not(:disabled) {
-    background-color: var(--esp);
-    border-color: var(--esp);
-  }
-
   /* Layout & tombol */
   .wrap {
     max-width: 1200px;
@@ -586,7 +500,7 @@
     margin-bottom: 4px;
   }
 
-  .btn, button {
+  .btn {
     font-family: inherit;
     font-size: 14px;
     cursor: pointer;
@@ -598,9 +512,14 @@
     transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   }
 
-  .btn:hover, button:hover {
+  .btn:hover:not(:disabled) {
     background-color: var(--cara);
     border-color: var(--cara);
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .btn.pill {
@@ -613,20 +532,24 @@
     font-weight: 600;
   }
 
+  .btn.small {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+
   .btn.ghost {
     background-color: transparent;
     color: var(--esp);
     border-color: var(--esp);
   }
 
-  .btn.ghost:hover {
+  .btn.ghost:hover:not(:disabled) {
     background-color: var(--esp);
+    border-color: var(--esp);
     color: var(--cream);
-  }
-
-  button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
 
   /* Katalog menu & filter */
@@ -634,38 +557,10 @@
     scroll-margin-top: 72px;
   }
 
-  .menu-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 18px;
-  }
-
-  .menu-head h1,
-  .menu-head h2 {
-    margin: 0;
-  }
-
-  .menu-head-right {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-  }
-
-  .menu-count {
-    font-size: 13px;
-    color: #7a6659;
-    font-weight: 500;
-  }
-
   .search-box {
     position: relative;
     display: flex;
     align-items: center;
-    width: 260px;
   }
 
   .search-icon {
@@ -722,7 +617,7 @@
 
   .filter-strip.glass {
     position: sticky;
-    top: 64px;
+    top: 68px;
     z-index: 4;
     padding: 12px 14px;
     border-radius: 12px;
@@ -767,17 +662,6 @@
     color: var(--cream);
     font-weight: 600;
     box-shadow: 0 3px 10px rgba(58, 36, 32, 0.16);
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 20px;
-  }
-
-  .grid.sm {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
   }
 
   .card {
@@ -865,25 +749,6 @@
     border-top: 1px solid var(--line);
   }
 
-  .info-inner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 24px;
-    flex-wrap: wrap;
-  }
-
-  .info-inner p {
-    margin: 4px 0;
-    color: #5b4a40;
-  }
-
-  .info-actions {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
   .social-btn {
     display: inline-flex;
     align-items: center;
@@ -953,17 +818,7 @@
     color: rgba(246, 241, 231, 0.6);
   }
 
-  /* Kasir, kelola & form */
-  input, select {
-    font-family: inherit;
-    font-size: 14px;
-    padding: 9px 12px;
-    border: 1px solid var(--line);
-    background-color: var(--paper);
-    color: var(--ink);
-    border-radius: 6px;
-  }
-
+  /* Form login */
   .form {
     display: flex;
     gap: 14px;
@@ -986,187 +841,56 @@
     align-items: stretch;
   }
 
-  .msg {
-    padding: 10px 12px;
-    background-color: var(--paper);
-    border-left: 3px solid var(--cara);
-  }
-
-  .msg.err {
-    border-color: #a33333;
-  }
-
-  .msg.ok {
-    border-color: #3a7a46;
-  }
-
-  .pos {
-    display: grid;
-    grid-template-columns: 1fr 340px;
-    gap: 28px;
-  }
-
-  .pos aside {
-    background-color: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 16px;
-    align-self: start;
-  }
-
-  .tile {
-    background-color: var(--paper);
-    color: var(--ink);
-    border-color: var(--line);
-    text-align: left;
-  }
-
-  .line {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .line button {
-    padding: 0 8px;
-  }
-
-  .recap p {
-    margin: 2px 0;
-  }
-
-  .tbl {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 20px;
-    background-color: var(--paper);
-  }
-
-  .tbl td {
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .tbl button {
-    padding: 3px 12px;
-  }
-
-  .hr {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-  }
-
-  .hr span {
-    width: 42px;
-  }
-
-  .hr i {
-    display: block;
-    height: 8px;
-    background-color: var(--cara);
-    min-width: 4px;
-  }
-
-  .foto {
-    margin-top: 28px;
-    background-color: var(--paper);
-    border: 1px solid var(--line);
-    padding: 10px 14px;
-  }
-
-  .foto summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-
-  .frow {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .frow span {
-    flex: 1;
-  }
-
-  .thumb {
-    width: 44px;
-    height: 44px;
-    background-color: #e8dfd0;
-    flex: none;
-  }
-
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .btn.small {
-    padding: 4px 12px;
-    font-size: 13px;
-    display: inline-block;
-  }
-
   /* Responsif */
-  @media (max-width: 800px) {
+  @media (max-width: 767px) {
     .hero h1 {
       font-size: 34px;
     }
+
     .hero-bg {
       width: 100%;
     }
+
     .hero-bg img {
       object-position: 72% center;
       opacity: 1;
     }
+
     .hero-inner {
       text-align: center;
       padding: 0 16px;
     }
+
     .hero p {
       margin: 0 auto 24px auto;
     }
+
     .hero-actions,
     .hero-highlights {
       justify-content: center;
     }
-    .sig-grid {
-      grid-template-columns: 1fr;
-    }
-    .menu-head-right {
-      width: 100%;
-      justify-content: space-between;
-    }
-    .search-box {
-      width: 100%;
-    }
-    .pos {
-      grid-template-columns: 1fr;
-    }
+
     .footer-inner {
       grid-template-columns: 1fr;
       padding: 36px 16px 24px 16px;
       gap: 24px;
     }
+
     .footer-bottom {
       padding: 14px 16px 20px 16px;
     }
+
     .nav-inner,
     .nav.nav-solid .nav-inner {
       display: flex;
       justify-content: space-between;
       padding: 12px 16px;
     }
+
     .nav .nav-toggle {
       display: inline-flex;
     }
+
     .nav nav {
       display: none;
       position: absolute;
@@ -1181,37 +905,35 @@
       border-bottom: 1px solid rgba(201, 122, 54, 0.25);
       box-shadow: 0 16px 32px rgba(0, 0, 0, 0.4);
     }
+
     .nav nav.open {
       display: flex;
     }
+
     .nav nav a {
       padding: 10px 8px;
       border-radius: 6px;
     }
+
     .nav nav a::after {
       display: none;
     }
+
     .nav nav a.active,
     .nav nav a:hover {
       background-color: rgba(201, 122, 54, 0.15);
     }
+
     .cart-label {
       display: none;
     }
+
     .cart-pill {
       padding: 6px 8px 6px 10px;
     }
+
     .wrap {
       padding: 36px 16px;
-    }
-  }
-
-  @media (max-width: 500px) {
-    .sig-card {
-      grid-template-columns: 1fr;
-    }
-    .sig-ph {
-      min-height: 150px;
     }
   }
 }
