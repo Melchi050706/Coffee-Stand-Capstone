@@ -15,9 +15,36 @@ st.set_page_config(
 sns.set_theme(style="whitegrid")
 BASE_DIR = Path(__file__).resolve().parent
 
+BULAN_ID = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "Mei",
+    6: "Jun",
+    7: "Jul",
+    8: "Agu",
+    9: "Sep",
+    10: "Okt",
+    11: "Nov",
+    12: "Des",
+}
+
 
 def format_rp(nilai: float) -> str:
     return f"Rp{nilai:,.0f}".replace(",", ".")
+
+
+def format_int(nilai: float) -> str:
+    return f"{int(round(nilai)):,}".replace(",", ".")
+
+
+def format_desimal(nilai: float, digit: int = 2) -> str:
+    return f"{nilai:,.{digit}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def format_tgl_singkat(tgl: pd.Timestamp) -> str:
+    return f"{tgl.day} {BULAN_ID[tgl.month]}"
 
 
 def read_clean_csv(source) -> pd.DataFrame:
@@ -30,65 +57,50 @@ def read_clean_csv(source) -> pd.DataFrame:
     return df
 
 
-def klasifikasi_grup(row: pd.Series) -> str:
-    if row["Addon"] == 1:
-        return "Topping/Addon"
-    elif row["Coffee"] == 1:
-        return "Coffee"
-    elif row["Non_Coffee"] == 1:
-        return "Non-Coffee"
-    elif row["Snack"] == 1:
-        return "Snack"
-    return "Heavy Meal"
-
-
 def prepare_sales_df(df_raw: pd.DataFrame) -> pd.DataFrame:
     df = df_raw.copy()
-    df["waktu_wita"] = pd.to_datetime(
-        df["waktu_wita"], dayfirst=True, format="mixed"
-    )
-    df["tanggal"] = pd.to_datetime(
-        df["tanggal"], dayfirst=True, format="mixed"
-    )
+    df["waktu_wita"] = pd.to_datetime(df["waktu_wita"], dayfirst=True, format="mixed")
+    df["tanggal"] = pd.to_datetime(df["tanggal"], dayfirst=True, format="mixed")
     df["jam"] = df["jam"].astype(int)
     df["qty"] = df["qty"].astype(int)
     df["total_harga"] = df["total_harga"].astype(int)
+    df["price"] = df["price"].astype(int)
+    df["rating_skala_5"] = df["rating_skala_5"].astype(float)
+    df["tipe_hari"] = df["tipe_hari"].astype(str).str.strip()
+    df["segmen_waktu"] = df["segmen_waktu"].astype(str).str.strip()
+    df["nama_hari"] = df["tanggal"].dt.day_name()
 
-    df["grup_produk"] = df.apply(klasifikasi_grup, axis=1)
+    for col in ["Coffee", "Non_Coffee", "Snack", "Addon"]:
+        df[col] = df[col].astype(int)
+
+    kondisi_grup = [
+        df["Addon"] == 1,
+        df["Coffee"] == 1,
+        df["Non_Coffee"] == 1,
+        df["Snack"] == 1,
+    ]
+    pilihan_grup = ["Topping/Addon", "Coffee", "Non-Coffee", "Snack"]
+    df["grup_produk"] = np.select(kondisi_grup, pilihan_grup, default="Heavy Meal")
+
     df["is_coffee_main"] = (df["Coffee"] == 1) & (df["Addon"] == 0)
-    df["is_non_coffee_main"] = (df["Non_Coffee"] == 1) & (
-        df["Addon"] == 0
-    )
-    df["is_main_drink"] = (
-        df["is_coffee_main"] | df["is_non_coffee_main"]
-    )
+    df["is_non_coffee_main"] = (df["Non_Coffee"] == 1) & (df["Addon"] == 0)
+    df["is_main_drink"] = df["is_coffee_main"] | df["is_non_coffee_main"]
     df["is_addon"] = df["Addon"] == 1
 
     hari_ke = (df["tanggal"] - df["tanggal"].min()).dt.days
     df["minggu_num"] = (hari_ke // 7) + 1
-    label_minggu = {
-        1: "Minggu 1 (1-7 Des)",
-        2: "Minggu 2 (8-14 Des)",
-        3: "Minggu 3 (15-21 Des)",
-        4: "Minggu 4 (22-28 Des)",
-        5: "Minggu 5* (29-31 Des)",
-    }
-    df["periode_minggu"] = df["minggu_num"].map(
-        lambda x: label_minggu.get(x, f"Minggu {x}")
-    )
     return df
 
 
 @st.cache_data
-def load_default_data():
-    df_menu = read_clean_csv(BASE_DIR / "clean_menu.csv")
+def load_default_data() -> pd.DataFrame:
     df_sales_raw = read_clean_csv(BASE_DIR / "clean_sales.csv")
-    return df_menu, prepare_sales_df(df_sales_raw)
+    return prepare_sales_df(df_sales_raw)
 
 
-df_menu, df_sales = load_default_data()
+df_sales = load_default_data()
+is_custom_data = False
 
-# ==================== SIDEBAR: PEMBARUAN DATA & FILTER ====================
 st.sidebar.header("Pembaruan Sumber Data")
 uploaded_file = st.sidebar.file_uploader(
     "Unggah Data Penjualan Baru (CSV)",
@@ -100,15 +112,34 @@ if uploaded_file is not None:
     try:
         df_uploaded_raw = read_clean_csv(uploaded_file)
         kolom_wajib = {
-            "transaction_id", "waktu_wita", "tanggal", "jam", "tipe_hari",
-            "segmen_waktu", "qty", "total_harga", "Coffee", "Non_Coffee",
-            "Snack", "Addon", "rating_skala_5", "title", "category", "price",
+            "transaction_id",
+            "item_id",
+            "waktu_wita",
+            "tanggal",
+            "jam",
+            "tipe_hari",
+            "segmen_waktu",
+            "qty",
+            "total_harga",
+            "Coffee",
+            "Non_Coffee",
+            "Snack",
+            "Addon",
+            "rating_skala_5",
+            "title",
+            "category",
+            "price",
         }
-        if not kolom_wajib.issubset(set(df_uploaded_raw.columns)):
-            st.sidebar.error("Struktur kolom CSV tidak sesuai. Menggunakan data bawaan.")
+        kolom_kurang = sorted(kolom_wajib - set(df_uploaded_raw.columns))
+        if kolom_kurang:
+            st.sidebar.error(
+                f"Struktur kolom CSV tidak sesuai (kolom hilang: {', '.join(kolom_kurang)}). "
+                "Menggunakan data bawaan."
+            )
         else:
             df_sales = prepare_sales_df(df_uploaded_raw)
-            st.sidebar.success(f"Data diperbarui ({len(df_sales):,} baris).")
+            is_custom_data = True
+            st.sidebar.success(f"Data diperbarui ({format_int(len(df_sales))} baris).")
     except Exception as e:
         st.sidebar.error(f"Gagal membaca file: {e}")
 
@@ -125,10 +156,10 @@ date_range = st.sidebar.date_input(
     max_value=max_date,
 )
 
-tipe_hari_opsi = ["Semua"] + sorted(df_sales["tipe_hari"].unique().tolist())
+tipe_hari_opsi = ["Semua"] + sorted(df_sales["tipe_hari"].dropna().unique().tolist())
 pilih_tipe_hari = st.sidebar.selectbox("Tipe Hari Operasional", tipe_hari_opsi)
 
-segmen_opsi = ["Semua"] + sorted(df_sales["segmen_waktu"].unique().tolist())
+segmen_opsi = ["Semua"] + sorted(df_sales["segmen_waktu"].dropna().unique().tolist())
 pilih_segmen = st.sidebar.selectbox("Segmen Waktu", segmen_opsi)
 
 semua_grup = ["Non-Coffee", "Coffee", "Heavy Meal", "Snack", "Topping/Addon"]
@@ -139,21 +170,32 @@ pilih_grup = st.sidebar.multiselect(
 )
 
 st.sidebar.markdown("---")
-st.sidebar.caption(
-    "**Catatan Dataset:** Data bawaan merupakan **dataset dummy (sintetis)** "
-    "periode 30 hari (Desember 2024) untuk demonstrasi analitik, bukan transaksi "
-    "riil Coffee Stand Tenggarong."
-)
+if is_custom_data:
+    st.sidebar.caption(
+        "**Catatan Dataset:** Menampilkan data dari file CSV yang diunggah "
+        f"({format_tgl_singkat(df_sales['tanggal'].min())}–{format_tgl_singkat(df_sales['tanggal'].max())} "
+        f"{df_sales['tanggal'].max().year})."
+    )
+else:
+    st.sidebar.caption(
+        "**Catatan Dataset:** Data bawaan merupakan **dataset dummy (data sintetis)** "
+        "buatan tim Gen AI periode 1–31 Desember 2024 (~30 hari) dan perlu dikalibrasi "
+        "ulang dengan log transaksi riil Coffee Stand."
+    )
 
-# Terapkan filter
 df_filtered = df_sales.copy()
 
-if isinstance(date_range, tuple) and len(date_range) == 2:
-    start_date, end_date = date_range
-    df_filtered = df_filtered[
-        (df_filtered["tanggal"].dt.date >= start_date)
-        & (df_filtered["tanggal"].dt.date <= end_date)
-    ]
+if isinstance(date_range, tuple):
+    if len(date_range) == 2:
+        start_date, end_date = date_range
+        df_filtered = df_filtered[
+            (df_filtered["tanggal"].dt.date >= start_date)
+            & (df_filtered["tanggal"].dt.date <= end_date)
+        ]
+    elif len(date_range) == 1:
+        start_date = date_range[0]
+        df_filtered = df_filtered[df_filtered["tanggal"].dt.date == start_date]
+        st.sidebar.info("Pilih tanggal akhir jika ingin melihat rentang beberapa hari.")
 
 if pilih_tipe_hari != "Semua":
     df_filtered = df_filtered[df_filtered["tipe_hari"] == pilih_tipe_hari]
@@ -166,7 +208,6 @@ if pilih_grup:
 else:
     df_filtered = df_filtered.iloc[0:0]
 
-# ==================== HEADER & KPI ====================
 st.title("☕ Coffee Stand — Business & Sales Analytics Dashboard")
 st.markdown(
     "Dasbor interaktif pendukung keputusan operasional, kurasi katalog digital, "
@@ -187,13 +228,12 @@ aov_global = total_omzet / total_trx if total_trx > 0 else 0
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Total Omzet Kotor", format_rp(total_omzet))
-col2.metric("Total Transaksi Unik", f"{total_trx:,} sesi")
-col3.metric("Total Item Terjual", f"{total_unit:,} unit")
+col2.metric("Total Transaksi Unik", f"{format_int(total_trx)} sesi")
+col3.metric("Total Item Terjual", f"{format_int(total_unit)} unit")
 col4.metric("Average Order Value (AOV)", format_rp(aov_global))
 
 st.markdown("---")
 
-# ==================== TABS ANALISIS ====================
 tab1, tab2, tab3, tab4 = st.tabs(
     [
         "⏰ Jam Sibuk & Tren Waktu (Q1 & Q4)",
@@ -203,7 +243,6 @@ tab1, tab2, tab3, tab4 = st.tabs(
     ]
 )
 
-# -------------------- TAB 1: Q1 & TREN MINGGUAN Q4 --------------------
 with tab1:
     st.subheader("1. Analisis Jam Sibuk Operasional (Peak Hours)")
     st.caption(
@@ -223,7 +262,7 @@ with tab1:
             total_item=("qty", "sum"),
             total_omzet=("total_harga", "sum"),
         )
-        .sort_values(by="total_item", ascending=False)
+        .sort_values(by=["total_item", "total_omzet"], ascending=False)
     )
 
     c1, c2 = st.columns([1.4, 1.6])
@@ -288,8 +327,39 @@ with tab1:
     st.markdown("---")
     st.subheader("2. Tren Omzet Mingguan per Kelompok Produk")
 
+    batas_minggu = (
+        df_filtered.groupby("minggu_num")["tanggal"]
+        .agg(["min", "max"])
+        .sort_index()
+    )
+    label_minggu = {}
+    ada_minggu_parsial = False
+    for w, r in batas_minggu.iterrows():
+        d_min, d_max = r["min"], r["max"]
+        hari_cnt = (d_max - d_min).days + 1
+        tanda = "*" if hari_cnt < 7 else ""
+        if hari_cnt < 7:
+            ada_minggu_parsial = True
+        if d_min.date() == d_max.date():
+            rentang_lbl = format_tgl_singkat(d_min)
+        else:
+            rentang_lbl = f"{format_tgl_singkat(d_min)}–{format_tgl_singkat(d_max)}"
+        label_minggu[w] = f"Minggu {w}{tanda} ({rentang_lbl})"
+
+    urutan_label_minggu = [label_minggu[w] for w in batas_minggu.index]
+    df_weekly = df_filtered.copy()
+    df_weekly["periode_minggu"] = pd.Categorical(
+        df_weekly["minggu_num"].map(label_minggu),
+        categories=urutan_label_minggu,
+        ordered=True,
+    )
+
     weekly_trend = (
-        df_filtered.groupby(["minggu_num", "periode_minggu", "grup_produk"], as_index=False)
+        df_weekly.groupby(
+            ["minggu_num", "periode_minggu", "grup_produk"],
+            as_index=False,
+            observed=True,
+        )
         .agg(
             frekuensi_transaksi=("transaction_id", "nunique"),
             unit_mingguan=("qty", "sum"),
@@ -307,12 +377,18 @@ with tab1:
         )
         .sort_values(by="total_omzet", ascending=False)
     )
+    total_kat_omzet = kategori_summary["total_omzet"].sum()
     kategori_summary["kontribusi_omzet_%"] = (
-        kategori_summary["total_omzet"] / kategori_summary["total_omzet"].sum() * 100
-    ).round(2)
+        (kategori_summary["total_omzet"] / total_kat_omzet * 100).round(2)
+        if total_kat_omzet > 0
+        else 0.0
+    )
 
     col_w1, col_w2 = st.columns([1.6, 1.1])
     with col_w1:
+        judul_wk = "Tren Omzet Mingguan per Kelompok Produk"
+        if ada_minggu_parsial:
+            judul_wk += " (* = < 7 Hari)"
         fig_wk, ax_wk = plt.subplots(figsize=(8.5, 4.3))
         sns.lineplot(
             data=weekly_trend,
@@ -323,7 +399,7 @@ with tab1:
             linewidth=2.3,
             ax=ax_wk,
         )
-        ax_wk.set_title("Tren Omzet Mingguan per Kelompok Produk (*Minggu 5 = 3 Hari)")
+        ax_wk.set_title(judul_wk)
         ax_wk.set_xlabel("Periode Mingguan")
         ax_wk.set_ylabel("Omzet Mingguan (Rp)")
         ax_wk.tick_params(axis="x", rotation=12)
@@ -336,22 +412,23 @@ with tab1:
         kat_disp["total_omzet"] = kat_disp["total_omzet"].apply(format_rp)
         st.dataframe(kat_disp, width="stretch", hide_index=True)
 
-# -------------------- TAB 2: Q2 & SLOW-MOVING Q4 --------------------
 with tab2:
     st.subheader("1. Top 5 Menu Unggulan (Coffee vs. Non-Coffee)")
     st.caption(
-        "Rekomendasi menu terlaris untuk ditampilkan sebagai Featured Menu di halaman beranda katalog digital."
+        "Rekomendasi menu minuman utama terlaris (tanpa topping/addon) untuk ditampilkan sebagai Featured Menu di halaman beranda katalog digital."
     )
 
-    df_coffee = df_filtered[df_filtered["Coffee"] == 1]
-    df_non_coffee = df_filtered[df_filtered["Non_Coffee"] == 1]
+    df_coffee = df_filtered[df_filtered["is_coffee_main"]]
+    df_non_coffee = df_filtered[df_filtered["is_non_coffee_main"]]
+    top_coffee = pd.DataFrame()
+    top_non_coffee = pd.DataFrame()
 
     col_m1, col_m2 = st.columns(2)
 
     with col_m1:
         st.markdown("#### ☕ Top 5 Kategori Coffee")
         if df_coffee.empty:
-            st.info("Tidak ada data kategori Coffee pada filter saat ini.")
+            st.info("Tidak ada data minuman utama Coffee pada filter saat ini.")
         else:
             omzet_c = df_coffee["total_harga"].sum()
             top_coffee = (
@@ -365,8 +442,10 @@ with tab2:
                 .head(5)
             )
             top_coffee["kontribusi_%"] = (
-                top_coffee["total_omzet"] / omzet_c * 100
-            ).round(2)
+                (top_coffee["total_omzet"] / omzet_c * 100).round(2)
+                if omzet_c > 0
+                else 0.0
+            )
             top_coffee["rating"] = top_coffee["rating"].round(2)
 
             fig_c, ax_c = plt.subplots(figsize=(7, 3.8))
@@ -381,7 +460,7 @@ with tab2:
             )
             ax_c.set_xlabel("Jumlah Terjual (Unit)")
             ax_c.set_ylabel("")
-            ax_c.set_xlim(0, top_coffee["unit_terjual"].max() * 1.2)
+            ax_c.set_xlim(0, max(top_coffee["unit_terjual"].max() * 1.2, 1.0))
             for container in ax_c.containers:
                 ax_c.bar_label(container, padding=4, fmt="%d unit")
             st.pyplot(fig_c, width="stretch")
@@ -395,7 +474,7 @@ with tab2:
     with col_m2:
         st.markdown("#### 🧋 Top 5 Kategori Non-Coffee")
         if df_non_coffee.empty:
-            st.info("Tidak ada data kategori Non-Coffee pada filter saat ini.")
+            st.info("Tidak ada data minuman utama Non-Coffee pada filter saat ini.")
         else:
             omzet_nc = df_non_coffee["total_harga"].sum()
             top_non_coffee = (
@@ -409,8 +488,10 @@ with tab2:
                 .head(5)
             )
             top_non_coffee["kontribusi_%"] = (
-                top_non_coffee["total_omzet"] / omzet_nc * 100
-            ).round(2)
+                (top_non_coffee["total_omzet"] / omzet_nc * 100).round(2)
+                if omzet_nc > 0
+                else 0.0
+            )
             top_non_coffee["rating"] = top_non_coffee["rating"].round(2)
 
             fig_nc, ax_nc = plt.subplots(figsize=(7, 3.8))
@@ -425,7 +506,7 @@ with tab2:
             )
             ax_nc.set_xlabel("Jumlah Terjual (Unit)")
             ax_nc.set_ylabel("")
-            ax_nc.set_xlim(0, top_non_coffee["unit_terjual"].max() * 1.2)
+            ax_nc.set_xlim(0, max(top_non_coffee["unit_terjual"].max() * 1.2, 1.0))
             for container in ax_nc.containers:
                 ax_nc.bar_label(container, padding=4, fmt="%d unit")
             st.pyplot(fig_nc, width="stretch")
@@ -448,8 +529,10 @@ with tab2:
         rata_rata_rating=("rating_skala_5", "mean"),
     )
     item_perf["kontribusi_trx_%"] = (
-        item_perf["jumlah_transaksi"] / total_trx * 100
-    ).round(2)
+        (item_perf["jumlah_transaksi"] / total_trx * 100).round(2)
+        if total_trx > 0
+        else 0.0
+    )
     item_perf["rata_rata_rating"] = item_perf["rata_rata_rating"].round(2)
 
     def rekomendasi_item(rating: float) -> str:
@@ -479,7 +562,7 @@ with tab2:
         ax_sm.set_title("10 Item Menu dengan Volume Terendah")
         ax_sm.set_xlabel("Jumlah Terjual (Unit)")
         ax_sm.set_ylabel("")
-        ax_sm.set_xlim(0, slow_moving["unit_terjual"].max() * 1.25)
+        ax_sm.set_xlim(0, max(slow_moving["unit_terjual"].max() * 1.25, 1.0))
         for container in ax_sm.containers:
             ax_sm.bar_label(container, padding=4, fmt="%d unit")
         st.pyplot(fig_sm, width="stretch")
@@ -501,9 +584,14 @@ with tab2:
         sm_disp["price"] = sm_disp["price"].apply(format_rp)
         st.dataframe(sm_disp, width="stretch", hide_index=True)
 
-# -------------------- TAB 3: Q3 & Q5 --------------------
 with tab3:
     st.subheader("1. Strategi Upselling & Bundling Topping (Attach Rate)")
+
+    if "Topping/Addon" not in pilih_grup:
+        st.info(
+            "Filter 'Topping/Addon' sedang tidak dicentang di panel kiri, sehingga "
+            "Attach Rate dihitung sebagai 0,00%."
+        )
 
     trx_summary = df_filtered.groupby("transaction_id", as_index=False).agg(
         ada_coffee=("is_coffee_main", "any"),
@@ -534,7 +622,11 @@ with tab3:
 
     attach_df = pd.DataFrame(
         {
-            "Segmen Transaksi": ["Seluruh Minuman", "Minuman Coffee", "Minuman Non-Coffee"],
+            "Segmen Transaksi": [
+                "Seluruh Minuman",
+                "Minuman Coffee",
+                "Minuman Non-Coffee",
+            ],
             "Total Transaksi": [len(trx_minuman), len(trx_coffee), len(trx_non_coffee)],
             "Transaksi + Topping": [
                 int(trx_minuman["ada_addon"].sum()),
@@ -571,6 +663,7 @@ with tab3:
         plt.close(fig_att)
         st.dataframe(attach_df, width="stretch", hide_index=True)
 
+    top_pairs = pd.DataFrame()
     with col_b2:
         df_main_u = (
             df_filtered[df_filtered["is_main_drink"]][["transaction_id", "title"]]
@@ -614,7 +707,7 @@ with tab3:
             ax_pr.set_title("Top 10 Pasangan Menu Utama & Topping Terpopuler")
             ax_pr.set_xlabel("Frekuensi Pembelian Bersamaan (Transaksi)")
             ax_pr.set_ylabel("")
-            ax_pr.set_xlim(0, top_pairs["frekuensi_bersamaan"].max() * 1.25)
+            ax_pr.set_xlim(0, max(top_pairs["frekuensi_bersamaan"].max() * 1.25, 1.0))
             for container in ax_pr.containers:
                 ax_pr.bar_label(container, padding=4, fmt="%d trx")
             st.pyplot(fig_pr, width="stretch")
@@ -663,9 +756,13 @@ with tab3:
     axes_aov[0].set_title("Rata-Rata Nilai Belanja (AOV)")
     axes_aov[0].set_xlabel("Segmen Waktu")
     axes_aov[0].set_ylabel("Rata-Rata Belanja (Rp)")
-    axes_aov[0].set_ylim(0, aov_summary["rata_rata_aov"].max() * 1.25)
+    axes_aov[0].set_ylim(0, max(aov_summary["rata_rata_aov"].max() * 1.25, 1.0))
     for container in axes_aov[0].containers:
-        axes_aov[0].bar_label(container, padding=4, fmt="Rp%d")
+        axes_aov[0].bar_label(
+            container,
+            labels=[format_rp(v) for v in container.datavalues],
+            padding=4,
+        )
 
     sns.barplot(
         data=aov_summary,
@@ -679,7 +776,7 @@ with tab3:
     axes_aov[1].set_title("Rata-Rata Item per Transaksi")
     axes_aov[1].set_xlabel("Segmen Waktu")
     axes_aov[1].set_ylabel("Rata-Rata Item (Unit)")
-    axes_aov[1].set_ylim(0, aov_summary["rata_rata_item"].max() * 1.25)
+    axes_aov[1].set_ylim(0, max(aov_summary["rata_rata_item"].max() * 1.25, 1.0))
     for container in axes_aov[1].containers:
         axes_aov[1].bar_label(container, padding=4, fmt="%.2f unit")
 
@@ -709,18 +806,120 @@ with tab3:
     aov_disp["median_aov"] = aov_disp["median_aov"].apply(format_rp)
     st.dataframe(aov_disp, width="stretch", hide_index=True)
 
-# -------------------- TAB 4: REKOMENDASI & EKSPOR --------------------
 with tab4:
     st.subheader("Ringkasan Rekomendasi Bisnis untuk Coffee Stand")
-    st.markdown(
-        """
-        1. **Penjadwalan Barista & Persiapan Stok (*Peak Hours*):** Selesaikan *prep* bahan baku utama (es batu, susu, gula aren, dan *base* espresso) minimal 30–60 menit sebelum **pukul 14.00 WITA** dan **pukul 16.00–21.00 WITA** guna mencegah antrean menumpuk.
-        2. **Kurasi *Featured Menu* di Website Katalog:** Tempatkan produk unggulan seperti **Japanese**, **Coffee Mocha**, **Cappucino**, **Kopi Susu Caramel** (segmen *Coffee*) serta **Green Tea**, **Choco Banana**, **Choco Hazelnut**, dan **Lychee Mojito** (segmen *Non-Coffee*) pada etalase teratas halaman beranda.
-        3. **Promo *Bundling* Berbasis *Extra Ice Cream*:** Manfaatkan dominasi *Extra Ice Cream* sebagai paket *bundling* minuman + *topping* dan tambahkan pengingat *upsell* otomatis di sistem kasir untuk meningkatkan *attach rate* dari angka **3,51%**.
-        4. **Penyederhanaan Menu *Slow-Moving*:** Evaluasi menu makanan berat ber-rating rendah seperti *Nasi Goreng Biasa* (rating 3,69) agar stok lebih efisien, sambil mempromosikan ulang menu *hidden gems* ber-rating tinggi seperti *Kopi Susu Pisang* (4,58) dan *Caramel Macchiato* (4,55).
-        5. **Promo *Buy More* Sesi Sore–Malam:** Luncurkan paket **2 Minuman + 1 Snack** khusus pukul **15.00 WITA ke atas** karena 87,75% transaksi pada sesi sore–malam baru membeli 1 item (AOV Rp20.934 vs. Rp23.441 pada sesi pagi–siang).
-        """
+    st.caption("Seluruh angka dan daftar menu di bawah diperbarui otomatis mengikuti filter aktif.")
+
+    rekomendasi_list = []
+
+    top_jam_df = top_hours.head(3).sort_values(by="jam")
+    daftar_jam = ", ".join(f"**{int(j):02d}.00 WITA**" for j in top_jam_df["jam"])
+    jam_omzet_max = top_hours.loc[top_hours["total_omzet"].idxmax()]
+    rekomendasi_list.append(
+        f"**Penjadwalan Barista & Persiapan Stok (*Peak Hours*):** Selesaikan *prep* bahan baku utama "
+        f"(es batu, susu, gula aren, dan *base* espresso) minimal 30–60 menit sebelum jam terpadat "
+        f"({daftar_jam}; omzet per jam tertinggi pada **pukul {int(jam_omzet_max['jam']):02d}.00 WITA** "
+        f"sebesar **{format_rp(jam_omzet_max['total_omzet'])}**)."
     )
+
+    bagian_menu = []
+    if not top_coffee.empty:
+        daftar_c = ", ".join(f"**{t}**" for t in top_coffee["title"].head(4))
+        bagian_menu.append(f"{daftar_c} (segmen *Coffee*)")
+    if not top_non_coffee.empty:
+        daftar_nc = ", ".join(f"**{t}**" for t in top_non_coffee["title"].head(4))
+        bagian_menu.append(f"{daftar_nc} (segmen *Non-Coffee*)")
+    if bagian_menu:
+        rekomendasi_list.append(
+            f"**Kurasi *Featured Menu* di Website Katalog:** Tempatkan minuman utama terlaris "
+            f"{' serta '.join(bagian_menu)} pada etalase teratas halaman beranda."
+        )
+    else:
+        rekomendasi_list.append(
+            "**Kurasi *Featured Menu* di Website Katalog:** Aktifkan kelompok produk *Coffee* atau "
+            "*Non-Coffee* pada filter untuk menampilkan rekomendasi menu utama terlaris."
+        )
+
+    if not top_pairs.empty:
+        top_topping = (
+            top_pairs.groupby("topping")["frekuensi_bersamaan"].sum().idxmax()
+        )
+        top_pair_row = top_pairs.iloc[0]
+        rekomendasi_list.append(
+            f"**Promo *Bundling* Berbasis *{top_topping}*:** Manfaatkan *{top_topping}* "
+            f"(pasangan terpopuler: *{top_pair_row['pasangan_bundling']}*, "
+            f"{format_int(top_pair_row['frekuensi_bersamaan'])} trx) sebagai paket *bundling* "
+            f"dan tambahkan pengingat *upsell* otomatis di kasir untuk mendorong *attach rate* "
+            f"dari angka saat ini **{format_desimal(rate_all)}%**."
+        )
+    else:
+        rekomendasi_list.append(
+            f"**Promo *Bundling* & *Upselling* Topping:** *Attach rate* minuman saat ini "
+            f"**{format_desimal(rate_all)}%**. Pastikan filter *Topping/Addon* aktif untuk "
+            "memetakan pasangan *bundling* terpopuler."
+        )
+
+    eval_rendah = slow_moving[slow_moving["rata_rata_rating"] < 4.0].sort_values(
+        by="rata_rata_rating"
+    )
+    hidden_gem = slow_moving[slow_moving["rata_rata_rating"] >= 4.4].sort_values(
+        by="rata_rata_rating", ascending=False
+    )
+    detail_sm = []
+    if not eval_rendah.empty:
+        contoh_rendah = ", ".join(
+            f"*{r['title']}* ({format_desimal(r['rata_rata_rating'])})"
+            for _, r in eval_rendah.head(2).iterrows()
+        )
+        detail_sm.append(f"evaluasi menu ber-rating rendah seperti {contoh_rendah}")
+    if not hidden_gem.empty:
+        contoh_gem = ", ".join(
+            f"*{r['title']}* ({format_desimal(r['rata_rata_rating'])})"
+            for _, r in hidden_gem.head(2).iterrows()
+        )
+        detail_sm.append(f"promosikan ulang *hidden gems* seperti {contoh_gem}")
+    if detail_sm:
+        rekomendasi_list.append(
+            f"**Penyederhanaan Menu *Slow-Moving*:** Pertimbangkan untuk {' serta '.join(detail_sm)}."
+        )
+    else:
+        rekomendasi_list.append(
+            "**Penyederhanaan Menu *Slow-Moving*:** Tidak ada item *slow-moving* ber-rating ekstrem "
+            "(< 4,0 atau ≥ 4,4) pada filter saat ini; pantau konsistensi penjualannya secara berkala."
+        )
+
+    if len(aov_summary) >= 2:
+        seg_rendah = aov_summary.loc[aov_summary["rata_rata_aov"].idxmin()]
+        seg_tinggi = aov_summary.loc[aov_summary["rata_rata_aov"].idxmax()]
+        single_item_pct = 100.0 - float(seg_rendah["persen_multi_item"])
+        rekomendasi_list.append(
+            f"**Promo *Buy More* Sesi {seg_rendah['segmen_waktu']}:** Luncurkan paket bundling "
+            f"pada segmen **{seg_rendah['segmen_waktu']}** karena **{format_desimal(single_item_pct)}%** "
+            f"transaksi baru membeli 1 item (AOV **{format_rp(seg_rendah['rata_rata_aov'])}** vs. "
+            f"**{format_rp(seg_tinggi['rata_rata_aov'])}** pada segmen {seg_tinggi['segmen_waktu']})."
+        )
+    elif len(aov_summary) == 1:
+        seg_tunggal = aov_summary.iloc[0]
+        single_item_pct = 100.0 - float(seg_tunggal["persen_multi_item"])
+        rekomendasi_list.append(
+            f"**Optimasi AOV Sesi {seg_tunggal['segmen_waktu']}:** Segmen ini mencatat AOV "
+            f"**{format_rp(seg_tunggal['rata_rata_aov'])}** dengan **{format_desimal(single_item_pct)}%** "
+            "transaksi item tunggal; pertimbangkan promo bundling minuman + snack."
+        )
+
+    st.markdown("\n".join(f"{i}. {teks}" for i, teks in enumerate(rekomendasi_list, 1)))
+
+    if is_custom_data:
+        st.info(
+            "**Disclaimer Validasi:** Seluruh metrik di atas dihitung dari file CSV yang diunggah pengguna. "
+            "Pastikan kelengkapan pencatatan log transaksi sebelum menetapkan keputusan operasional akhir."
+        )
+    else:
+        st.info(
+            "**Disclaimer Validasi:** Seluruh metrik di atas diperoleh dari dataset dummy (data sintetis) "
+            "buatan tim Gen AI periode 1–31 Desember 2024 (~30 hari) dan perlu dikalibrasi ulang menggunakan "
+            "log transaksi riil Coffee Stand setelah sistem kasir/katalog digital mulai beroperasi."
+        )
 
     st.markdown("---")
     st.subheader("Pratinjau & Unduh Data Terfilter")
@@ -737,6 +936,10 @@ with tab4:
         "total_harga",
         "rating_skala_5",
     ]
+    st.caption(
+        f"Menampilkan {format_int(min(len(df_filtered), 100))} dari {format_int(len(df_filtered))} baris terfilter. "
+        f"Tombol unduh mengekspor seluruh {format_int(len(df_filtered))} baris."
+    )
     st.dataframe(df_filtered[kolom_tampil].head(100), width="stretch", hide_index=True)
 
     csv_bytes = df_filtered[kolom_tampil].to_csv(index=False).encode("utf-8-sig")
