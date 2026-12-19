@@ -140,8 +140,9 @@ pilih_grup = st.sidebar.multiselect(
 
 st.sidebar.markdown("---")
 st.sidebar.caption(
-    "**Catatan Dataset:** Data yang ditampilkan merupakan dataset proksi periode "
-    "30 hari (Desember 2024) yang disesuaikan dengan operasional Coffee Stand Tenggarong."
+    "**Catatan Dataset:** Data bawaan merupakan **dataset dummy (sintetis)** "
+    "periode 30 hari (Desember 2024) untuk demonstrasi analitik, bukan transaksi "
+    "riil Coffee Stand Tenggarong."
 )
 
 # Terapkan filter

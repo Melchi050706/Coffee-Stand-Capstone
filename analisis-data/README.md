@@ -4,11 +4,12 @@ Direktori ini berisi seluruh artefak pengolahan data (*data wrangling*), eksplor
 
 ---
 
-## Catatan & Atribusi Dataset Proksi
+## Catatan & Pelabelan Dataset Dummy
 
-* **Sumber Data:** Dataset yang digunakan merupakan **dataset publik proksi** (sumber penerbit awal tidak diketahui) yang berasal dari dua berkas mentah bernama `ratings_processed.csv` dan `menu_items_processed.csv`.
-* **Penyesuaian Domain:** Seluruh data telah melalui proses pembersihan (*data cleaning*), konversi zona waktu ke **WITA (UTC+8)**, segmentasi jam operasional kedai, pengelompokan transaksi, serta kalibrasi struktur menu agar merepresentasikan karakteristik operasional **Coffee Stand** selama periode **30 hari (1–31 Desember 2024)** dengan total **3.414 catatan interaksi** dan **87 variasi item menu**.
-* **Batasan Penggunaan:** Seluruh angka pada direktori ini digunakan sebagai dasar simulasi dan perancangan sistem awal (*Minimum Viable Product*). Metrik wajib dikalibrasi ulang menggunakan log transaksi asli setelah sistem kasir web beroperasi secara penuh.
+* **Status Data:** Dataset pada direktori ini merupakan **dataset dummy (data sintetis)** yang berasal dari dua berkas `ratings_processed.csv` dan `menu_items_processed.csv`, **bukan** data transaksi riil Coffee Stand (Tenggarong).
+* **Cara Pembuatan & Alasan Penggunaan:** Dataset dummy ini dibuat secara internal oleh **tim Gen AI** untuk keperluan pelatihan dan pengembangan model AI, karena mitra UMKM **Coffee Stand (Tenggarong)** belum memiliki dataset transaksi digital (catatan operasional sebelumnya hanya berupa daftar menu fisik dan nota manual terbatas).
+* **Penyesuaian Domain (Data Science):** Kedua berkas dummy mentah tersebut telah melalui tahap *data wrangling* menggunakan Power Query (`wrangling_coffeestand.xlsx`), konversi zona waktu ke **WITA (UTC+8)**, segmentasi jam operasional kedai, dan pengelompokan transaksi menjadi `clean_sales.csv` (3.414 baris) serta `clean_menu.csv` (87 item) untuk simulasi periode 30 hari (1–31 Desember 2024).
+* **Keterbatasan Penggunaan:** Seluruh temuan numerik (jam sibuk, *best seller*, *attach rate topping*, *slow-moving items*, dan AOV) merepresentasikan distribusi **data simulasi**, bukan perilaku pelanggan maupun performa penjualan aktual Coffee Stand. Pola transaksi pada data dummy tersebar selama 24 jam penuh (termasuk dini hari), dan jumlah item menu pada simulasi (87 item) berbeda dengan katalog fisik kedai (36 menu). Seluruh metrik wajib dikalibrasi ulang menggunakan log transaksi asli setelah sistem kasir web (POS) beroperasi.
 
 ---
 
@@ -17,8 +18,8 @@ Direktori ini berisi seluruh artefak pengolahan data (*data wrangling*), eksplor
 ```text
 analisis-data/
 ├── Data Mentah/                        # Berkas sumber mentah & proses pembersihan awal (Excel/Power Query)
-│   ├── menu_items_processed.csv        # Dataset mentah katalog item menu sebelum pembersihan
-│   ├── ratings_processed.csv           # Dataset mentah interaksi dan ulasan transaksi sebelum pembersihan
+│   ├── menu_items_processed.csv        # Dataset dummy mentah katalog item menu sebelum pembersihan
+│   ├── ratings_processed.csv           # Dataset dummy mentah interaksi dan ulasan transaksi sebelum pembersihan
 │   └── wrangling_coffeestand.xlsx      # Workbook proses data wrangling, transformasi Power Query, & validasi profil data
 ├── Dataset Summary/                    # Tabel ringkasan teragregasi (siap pakai untuk Tim Gen AI & Full-Stack)
 │   ├── summary_aov_segmen.csv          # Perbandingan Average Order Value (AOV) & basket size per sesi waktu
@@ -102,6 +103,7 @@ Saat ini dasbor dijalankan secara lokal dan dipersiapkan untuk *deployment* ke *
 ---
 
 ## Ringkasan Temuan Utama (5 S.M.A.R.T. Questions)
+(Seluruh angka berikut dihitung dari data dummy buatan tim Gen AI untuk mendemonstrasikan alur analitik, bukan performa penjualan aktual Coffee Stand.)
 
 1. **Jam Sibuk (*Peak Hours*):** Lonjakan pesanan pada hari kerja terjadi pada **pukul 14.00 WITA** (159 unit) serta rentang **pukul 16.00–21.00 WITA** (puncak **pukul 19.00 WITA** dengan omzet Rp2.972.000), sedangkan pada akhir pekan bergeser ke sesi pagi (**05.00–08.00 WITA**) dan sore (**15.00 WITA**).
 2. **Menu Unggulan (*Best Sellers*):** Kategori *Coffee* dipimpin oleh **Japanese** (57 unit), **Coffee Mocha** (50 unit), **Espresso** (48 unit), **Cappucino** (44 unit), dan **Kopi Susu Caramel** (43 unit). Kategori *Non-Coffee* dipimpin oleh **Green Tea** (49 unit), **Choco Banana** (47 unit), **Choco Hazelnut** (47 unit), dan **Lychee Mojito** (43 unit; rating tertinggi **4,58**).
