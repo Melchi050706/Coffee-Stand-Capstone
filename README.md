@@ -125,13 +125,13 @@ Foto hanya boleh dipakai dengan izin pemilik Coffee Stand.
 Urutan penting untuk aplikasi utama: database → model service → backend → frontend. Dasbor Streamlit berjalan terpisah dan dapat dideploy paralel.
 
 1. **Database (Neon):** pakai connection string yang sama; jalankan `npm run seed` sekali dari komputer Anda dengan `DATABASE_URL` Neon.
-2. **Model service (Render, Web Service):** root `model-service`, runtime Docker (ada `Dockerfile`). Env: `DATABASE_URL`. Catat URL-nya.
-3. **Backend (Render, Web Service):** root `backend`, build `npm install`, start `npm start`. Env: `DATABASE_URL`, `JWT_SECRET`, `MODEL_SERVICE_URL` (URL langkah 2), `GEMINI_API_KEY` (opsional), `CORS_ORIGIN` (URL frontend langkah 4, tanpa garis miring di akhir).
+2. **Model service (Railway, Web Service):** root `model-service`, runtime Docker (ada `Dockerfile`). Env: `DATABASE_URL`. Catat URL-nya.
+3. **Backend (Railway, Web Service):** root `backend`, build `npm install`, start `npm start`. Env: `DATABASE_URL`, `JWT_SECRET`, `MODEL_SERVICE_URL` (URL langkah 2), `GEMINI_API_KEY` (opsional), `CORS_ORIGIN` (URL frontend langkah 4, tanpa garis miring di akhir).
 4. **Frontend (Netlify/Vercel):** root `frontend`, build `npm run build`, output `dist`. Env: `VITE_API_URL` = `https://URL-BACKEND/api/v1`.
    Agar tautan seperti `/menu` tidak 404 saat di-refresh: Netlify, buat `frontend/public/_redirects` berisi `/* /index.html 200`. Vercel, tambahkan `vercel.json` berisi `{"rewrites":[{"source":"/(.*)","destination":"/"}]}`.
 5. **Dasbor Analisis Data (Streamlit Community Cloud):** hubungkan repositori GitHub ini, pilih branch `main`, lalu atur *Main file path* ke `analisis-data/dashboard.py`. Tidak perlu menambahkan *Secrets*/`.env` untuk mode berbasis CSV saat ini.
    URL aktif: https://coffee-stand-capstonee-yxdrdpwztuw543xf8p6hx6.streamlit.app/
-6. Buka URL frontend dan URL dasbor Streamlit di ponsel/browser. Layanan gratis Render dan Streamlit Community Cloud tertidur saat sepi; buka URL backend, model service, dan dasbor sekitar 1 menit sebelum demo (klik *Wake up* bila diminta pada Streamlit).
+6. Buka URL frontend dan URL dasbor Streamlit di ponsel/browser. Layanan gratis Railway dan Streamlit Community Cloud tertidur saat sepi; buka URL backend, model service, dan dasbor sekitar 1 menit sebelum demo (klik *Wake up* bila diminta pada Streamlit).
 
 **Keamanan:** jangan commit `.env`. Ganti semua kata sandi contoh. Jika API key terlanjur ter-commit, cabut dan buat yang baru.
 
